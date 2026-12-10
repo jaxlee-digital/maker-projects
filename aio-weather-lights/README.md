@@ -91,7 +91,7 @@ Hardware (any M2.5 nylon standoff kit):
 0.2 mm layers, no supports. `generate.py` rebuilds the STLs and `render.py` draws the
 previews, both plain Python (Pillow for the renders). Not test-printed yet.
 
-![Front](enclosure/render-front-left.png)
+![Front](enclosure/render-front.png)
 
 ## License
 

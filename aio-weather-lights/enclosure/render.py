@@ -11,7 +11,7 @@ import struct
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SHELL_H = 33.0
+SHELL_H = 20.0
 WB = 55.88
 
 
@@ -34,7 +34,7 @@ def unmirror(name):
 def parts():
     back = [tuple((p[0], p[1], SHELL_H + p[2]) for p in t) for t in load("funhouse-back.stl")]
     return [(unmirror("funhouse-shell.stl"), (240, 240, 234)),
-            (unmirror("preview-shutters-placed.stl"), (85, 120, 155)),
+            (load("preview-shutters-placed.stl"), (85, 120, 155)),
             (back, (228, 228, 222)),
             (load("preview-sensors.stl"), (45, 45, 50))]
 
@@ -44,7 +44,7 @@ def render(name, yaw, pitch, size=800):
     cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
 
     def view(p):
-        x, y, z = p[0] - WB / 2, p[1] - 45.0, p[2] - 18.0
+        x, y, z = p[0] - 57.0, p[1] - 45.0, p[2] - 11.0
         x, z = x * cy + z * sy, -x * sy + z * cy          # yaw around Y
         y, z = y * cp - z * sp, y * sp + z * cp           # pitch around X
         return x, y, z
@@ -100,6 +100,6 @@ def render(name, yaw, pitch, size=800):
 
 
 if __name__ == "__main__":
-    render("render-front-left.png", yaw=35, pitch=-18)
-    render("render-front-right.png", yaw=-40, pitch=-18)
-    render("render-back.png", yaw=180 + 35, pitch=-18)
+    render("render-front.png", yaw=12, pitch=-10)
+    render("render-front-right.png", yaw=-35, pitch=-18)
+    render("render-back.png", yaw=180 + 30, pitch=-18)
