@@ -5,7 +5,8 @@ Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
   funhouse-shell.stl  house-shaped front cover. Print FACE DOWN (as exported).
                       0.6 mm skin over the 5 roof DotStars = light diffuser,
                       open windows for the display, 3 buttons, light sensor/buzzer,
-                      USB-C "garage", notch for the JST/STEMMA ports, chimney.
+                      USB-C "garage", notch for the JST/STEMMA ports, and two
+                      solar panels engraved on the roof (no chimney: Florida).
   funhouse-frame.stl  flat back frame: FunHouse mounts at the top, open sensor
                       "yard" below for the PMSA003I + SCD-30. Kit standoffs bolt
                       through it with nuts on the back. Print flat.
@@ -48,8 +49,32 @@ def in_rect(x, y, x0, y0, x1, y1):
     return x0 <= x <= x1 and y0 <= y <= y1
 
 
-def chimney(x, y):
-    return in_rect(x, y, 40.5, 66.0, 46.5, 84.0)
+# ---- solar panels: one on each roof face, below the LEDs, engraved 0.4 mm ----
+# u runs along the roof (up toward the apex), v is the distance in from the roof edge.
+# The right roof LED sits 1.2 mm off mirror-symmetric, so that array is shorter.
+PANEL_V = (7.2, 11.8)
+PANEL_U = {"left": (12.6, 24.2), "right": (12.6, 17.4)}
+PANEL_COLS = {"left": 4, "right": 2}
+PANEL_ROWS, PANEL_RIB = 2, 0.5                    # 2 rows of cells, 0.5 mm grid lines
+PANEL_DEPTH = 0.4
+
+
+def solar_cell(x, y):
+    """True inside an engraved cell (the grid lines and border stay at full height)."""
+    side = "left"
+    if x > WB / 2:                                   # right roof: mirror onto the left
+        x, side = WB - x, "right"
+    u0, u1 = PANEL_U[side]
+    nx, ny, off = ROOF_L
+    v = off - (nx * x + ny * y)                      # depth below the roof edge
+    u = x * ny - (y - off / ny) * nx                 # along the roof from the left eave
+    if not (u0 <= u <= u1 and PANEL_V[0] <= v <= PANEL_V[1]):
+        return False
+    cw = (u1 - u0) / PANEL_COLS[side]
+    ch = (PANEL_V[1] - PANEL_V[0]) / PANEL_ROWS
+    du = (u - u0) % cw
+    dv = (v - PANEL_V[0]) % ch
+    return PANEL_RIB / 2 < du < cw - PANEL_RIB / 2 and PANEL_RIB / 2 < dv < ch - PANEL_RIB / 2
 
 
 # ---- mesh helpers ----
@@ -160,13 +185,13 @@ def led_pocket(x, y):
 
 
 def front(x, y):
-    return (inside(x, y, OUT) or chimney(x, y)) and not window(x, y)
+    return inside(x, y, OUT) and not window(x, y)
 
 
 def wall(x, y):
     if x >= 45.0 and 7.0 <= y <= 17.0:                     # USB-C opening, full depth
         return False
-    return (inside(x, y, OUT) or chimney(x, y)) and not inside(x, y, CLEAR)
+    return inside(x, y, OUT) and not inside(x, y, CLEAR)
 
 
 def wall_back(x, y):
@@ -176,7 +201,8 @@ def wall_back(x, y):
 
 
 SX0, SX1, SY0, SY1 = -OUT - 0.5, WB + OUT + 0.5, -OUT - 0.5, HB + OUT + 0.5
-slab(0.0, SKIN_THIN, front, SX0, SX1, SY0, SY1)
+slab(0.0, PANEL_DEPTH, lambda x, y: front(x, y) and not solar_cell(x, y), SX0, SX1, SY0, SY1)
+slab(PANEL_DEPTH, SKIN_THIN, front, SX0, SX1, SY0, SY1)
 slab(SKIN_THIN, SKIN, lambda x, y: front(x, y) and not led_pocket(x, y), SX0, SX1, SY0, SY1)
 slab(SKIN, PORT_W, wall, SX0, SX1, SY0, SY1)
 slab(PORT_W, SHELL_H, wall_back, SX0, SX1, SY0, SY1)
@@ -227,7 +253,7 @@ def frame_body(x, y):
         return True
     if inside(bx, by, OUT) and (abs(by - 4.7) <= 3 or abs(by - 61.5) <= 3):
         return True
-    return chimney(bx, by) and not inside(bx, by, CLEAR)
+    return False
 
 
 slab(0.0, T, frame, 0.0, W, 0.0, H)
