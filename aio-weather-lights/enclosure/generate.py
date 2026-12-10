@@ -516,7 +516,7 @@ SCD_MOD = (WB / 2, SCD_O[1] + 12.7, 36.0, 24.0)       # sensor body window: cx, 
 PMSA_O = (WX0 + 1.5, 18.5)                             # 50.8 x 35.56 board, rotated, above the tunnel
 PMSA_HOLES = [(PMSA_O[0] + by, PMSA_O[1] + 35.56 - bx)
               for bx, by in [(2.5, 2.5), (33.0, 2.5), (2.8, 48.3), (32.8, 15.3)]]
-PMSA_H = 12.5                                          # sensor body height above its PCB (estimate)
+PMSA_H = 13.4                                          # measured: 15 mm total incl. 1.6 mm PCB
 STANDOFF_L, PCB = 6.0, 1.6
 BACK_ROWS = [2.6, 21.1, 26.5, 46.9, 51.4, 61.9]
 BACK_COLS = [2.6, WB / 2, WB - 2.6, PMSA_HOLES[0][0], PMSA_HOLES[3][0], PMSA_HOLES[2][0], WX1 - 3.2]
