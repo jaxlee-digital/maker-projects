@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the assembled house (shell + frame + base) to PNGs. Pure Python + Pillow.
+"""Render the assembled house (shell + shutters + back wall + sensors) to PNGs. Pure Python + Pillow.
 
 World axes: X right, Y up, Z toward the back (front face of the shell at Z=0).
 Usage: python3 render.py   -> render-front-left.png, render-front-right.png, render-back.png
@@ -11,10 +11,8 @@ import struct
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SHELL_H, T = 16.6, 3.0
-W, WB = 82.0, 55.88
-FX, FY = (W - WB) / 2, 76.0          # FunHouse origin on the frame (matches generate.py)
-BW, LIP, GAP, BH = W + 10.0, 6.0, T + 0.6, 15.0
+SHELL_H = 33.0
+WB = 55.88
 
 
 def load(name):
@@ -28,17 +26,17 @@ def load(name):
     return out
 
 
+def unmirror(name):
+    # shell + shutters were exported mirrored in X (printed face down); undo that
+    return [tuple((-p[0], p[1], p[2]) for p in t) for t in load(name)]
+
+
 def parts():
-    # shell was exported mirrored in X (printed face down); undo that, then shift onto the frame
-    shell = [tuple((-p[0] + FX, p[1] + FY, p[2]) for p in t) for t in load("funhouse-shell.stl")]
-    # frame is printed flat; standing up it sits right behind the shell
-    frame = [tuple((p[0], p[1], SHELL_H + p[2]) for p in t) for t in load("funhouse-frame.stl")]
-    # base: its Y is depth, its Z is height; slot floor is 3 mm up and holds the frame
-    bz = SHELL_H - LIP - 0.3
-    base = [tuple((p[0] - 5.0, p[2] - 3.0, p[1] + bz) for p in t) for t in load("funhouse-base.stl")]
-    shutters = [tuple((-p[0] + FX, p[1] + FY, p[2]) for p in t) for t in load("preview-shutters-placed.stl")]
-    return [(shell, (240, 240, 234)), (shutters, (85, 120, 155)),
-            (frame, (200, 200, 206)), (base, (120, 120, 130))]
+    back = [tuple((p[0], p[1], SHELL_H + p[2]) for p in t) for t in load("funhouse-back.stl")]
+    return [(unmirror("funhouse-shell.stl"), (240, 240, 234)),
+            (unmirror("preview-shutters-placed.stl"), (85, 120, 155)),
+            (back, (228, 228, 222)),
+            (load("preview-sensors.stl"), (45, 45, 50))]
 
 
 def render(name, yaw, pitch, size=800):
@@ -46,7 +44,7 @@ def render(name, yaw, pitch, size=800):
     cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
 
     def view(p):
-        x, y, z = p[0] - W / 2, p[1] - 90.0, p[2] - 10.0
+        x, y, z = p[0] - WB / 2, p[1] - 45.0, p[2] - 18.0
         x, z = x * cy + z * sy, -x * sy + z * cy          # yaw around Y
         y, z = y * cp - z * sp, y * sp + z * cp           # pitch around X
         return x, y, z
@@ -103,5 +101,5 @@ def render(name, yaw, pitch, size=800):
 
 if __name__ == "__main__":
     render("render-front-left.png", yaw=35, pitch=-18)
-    render("render-front-right.png", yaw=-35, pitch=-18)
-    render("render-back.png", yaw=180 + 30, pitch=-18)
+    render("render-front-right.png", yaw=-40, pitch=-18)
+    render("render-back.png", yaw=180 + 35, pitch=-18)

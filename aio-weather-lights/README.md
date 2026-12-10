@@ -71,19 +71,27 @@ minutes), plus `light-mode` (toggle) and `light-brightness` (slider) for the das
 
 ## Enclosure
 
-A house for the FunHouse: thin 0.6 mm roof over its LEDs so they glow through, open
-buttons, ports and USB-C, and an open "yard" below for the two sensors so they read room
-air instead of board heat.
+A Florida-coastal house. The FunHouse is the front; the PMSA003I and SCD-30 sit inside,
+behind it, on the back wall. Side windows, foundation vents and an open window grid on the
+back keep room air moving past the sensors. Stands on its own flat bottom.
 
-- [funhouse-shell.stl](enclosure/funhouse-shell.stl): print face down, as exported.
-  White or translucent filament so the LEDs show.
-- [funhouse-frame.stl](enclosure/funhouse-frame.stl): print flat.
-- [funhouse-base.stl](enclosure/funhouse-base.stl): desk stand.
+- [funhouse-shell.stl](enclosure/funhouse-shell.stl): front, walls and roof. Print face down,
+  as exported. 0.8 mm skin over the LEDs: white filament glows best.
+- [funhouse-back.stl](enclosure/funhouse-back.stl): back wall + sensor mount. Print flat.
+- [funhouse-shutters.stl](enclosure/funhouse-shutters.stl): 8 Bahama shutters. Print
+  separately in a second color, glue the tab to the wall above each side window.
 
-Hardware (any M2.5 nylon standoff kit): 4x M2.5 10+6 mm male-female standoffs + nuts and
-4x M2.5 x 12 mm screws for the FunHouse; 8x M2.5 6+6 mm male-female standoffs + nuts and
-8x M2.5 x 6 mm screws for the sensors. 0.2 mm layers, no supports. `generate.py` rebuilds
-the STLs with plain Python (no CAD software).
+Hardware (any M2.5 nylon standoff kit):
+
+- FunHouse: 4x M2.5 x 10 mm screws from the front through the shell posts and board, 4 nuts behind.
+- Sensors: 8x M2.5 6+6 mm male-female standoffs through the back wall (nuts outside),
+  8x M2.5 x 6 mm screws. Sensors face forward; STEMMA QT cables run inside.
+- Back wall: 3x M2.5 x 10 mm screws into the shell's pilot holes.
+
+0.2 mm layers, no supports. `generate.py` rebuilds the STLs and `render.py` draws the
+previews, both plain Python (Pillow for the renders). Not test-printed yet.
+
+![Front](enclosure/render-front-left.png)
 
 ## License
 

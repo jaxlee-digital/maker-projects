@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
 """House-shaped FunHouse enclosure for the aio-weather-lights project.
 
+The FunHouse is the front of the house; the PMSA003I + SCD-30 live behind it, inside
+the house, on the back wall. Stands on its own flat bottom (no base needed).
+
 Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
-  funhouse-shell.stl  house-shaped front cover. Print FACE DOWN (as exported).
-                      0.6 mm skin over the 5 roof DotStars = light diffuser,
-                      open windows for the display, 3 buttons, light sensor/buzzer,
-                      USB-C "garage", notch for the JST/STEMMA ports, and two
-                      solar panels engraved on the roof (no chimney: Florida),
-                      Florida-coastal trim: thick roof fascia with overhang, eave
-                      brackets, entry pillars + louvered transom, side windows.
-  funhouse-shutters.stl  4 Bahama shutters, print in a second color, glue above
-                      the side windows (glue tab goes against the wall).
-  funhouse-frame.stl  flat back frame: FunHouse mounts at the top, open sensor
-                      "yard" below for the PMSA003I + SCD-30. Kit standoffs bolt
-                      through it with nuts on the back. Print flat.
-  funhouse-base.stl   slot base that holds the frame upright on a desk.
+  funhouse-shell.stl     front + walls + roof. Print FACE DOWN (as exported).
+                         0.8 mm skin over the 5 roof DotStars = light diffuser;
+                         windows for the display, 3 buttons, light sensor/buzzer,
+                         USB-C "garage", open "carport" on the left for the JST/STEMMA
+                         cables; engraved solar panels (no chimney: Florida);
+                         Florida-coastal trim: roof fascia + overhang, eave brackets,
+                         entry pillars + louvered transom, side windows with mullions,
+                         foundation vents along the bottom.
+  funhouse-back.stl      back wall: both sensors mount on its inside face; open
+                         window grid for airflow. Print flat.
+  funhouse-shutters.stl  Bahama shutters, print in a second color, glue above the
+                         side windows (glue tab goes against the wall).
 
 Pure Python (no CAD libraries). Parts are 2.5D: stacked slabs whose outlines are
 sampled on a 0.25 mm grid and merged into boxes, plus round tubes for posts.
 Board geometry measured from Adafruit's CAD model (Adafruit_CAD_Parts/4985 Funhouse).
 Hardware (from a standard M2.5 nylon standoff kit):
-  FunHouse: 4x M2.5 male-female standoffs 10 mm + 6 mm thread, 4 nuts on the back,
-            4x M2.5 x 12 mm screws through the shell posts and the board into the standoffs.
-  Sensors:  8x M2.5 male-female standoffs 6 mm + 6 mm thread, 8 nuts, 8x M2.5 x 6 mm screws.
+  FunHouse:  4x M2.5 x 10 mm screws from the front through the shell posts and the
+             board, 4 nuts behind the board.
+  Sensors:   8x M2.5 male-female standoffs 6 mm + 6 mm thread through the back wall,
+             8 nuts on the outside, 8x M2.5 x 6 mm screws through the sensor boards.
+             Sensors face forward (toward the FunHouse); chain the STEMMA QT cables inside.
+  Back wall: 3x M2.5 x 10 mm screws into the 2.2 mm pilot holes in the shell bosses.
 """
 import math
 import os
@@ -166,7 +171,7 @@ def save(name, mirror_x=False):
 CLEAR, WALL = 0.6, 2.0
 OUT = CLEAR + WALL            # outer outline offset from the board edge
 SKIN_THIN, SKIN = 0.8, 1.6    # 0.8 mm (4 layers) over the LEDs, 1.6 mm elsewhere
-SHELL_H = 16.6                # front face to the frame plate (board on 10 mm standoffs)
+SHELL_H = 33.0                # front face to the back wall (room for the sensors behind the board)
 PORT_W = 5.0                  # left port notch opens from here to the back edge
 POST_W = 5.0                  # posts reach the board's front surface
 ENGRAVE = 0.4                 # depth of front-face line details (solar cells, trim, louvers)
@@ -238,51 +243,125 @@ def front(x, y):
     return outline(x, y) and not window(x, y)
 
 
-def wall(x, y):
-    if x >= 45.0 and 7.0 <= y <= 17.0:                     # USB-C opening, full depth
+USB_Z = 12.0                  # USB-C plug opening on the right wall, front part only
+BOARD_BACK = 11.0             # deepest FunHouse part (board back + components)
+WIN_ZS = [(15.0, 21.0), (24.5, 30.5)]    # two windows deep along each side
+WIN_MULL = 0.8
+SIDE_WINDOWS = {"left": [(51.5, 59.5)], "right": [(24.0, 32.0), (37.0, 45.0), (51.5, 59.5)]}
+VENT_Z = (15.0, 30.0)                    # foundation vents in the bottom wall
+VENTS_X = [(8.0, 16.0), (20.0, 26.5), (29.5, 36.0), (40.0, 48.0)]
+
+# ---- back wall + sensors (front-view board coordinates, sensors face forward) ----
+BACK_T = 3.0
+SCD_O, PMSA_O = (2.54, 1.5), (2.54, 29.0)      # SCD-30 flat along the bottom, PMSA003I above it
+SCD_HOLES = [(SCD_O[0] + bx, SCD_O[1] + by) for bx, by in [(2.5, 2.5), (2.5, 22.9), (48.3, 2.5), (48.3, 22.9)]]
+PMSA_HOLES = [(PMSA_O[0] + 50.8 - by, PMSA_O[1] + bx)            # rotated 90 deg
+              for bx, by in [(2.5, 2.5), (33.0, 2.5), (2.8, 48.3), (32.8, 15.3)]]
+BACK_SCREWS = [(-0.4, 17.0), (WB + 0.4, 17.0), (WB / 2, 80.0)]   # into shell bosses
+STANDOFF_L, SENSOR_PCB = 6.0, 1.6
+
+# ---- bosses inside the shell for the back-wall screws (chamfered 45 deg, print without supports) ----
+BOSS_Z = 12.0
+
+
+def boss(x, y, z):
+    if z < BOSS_Z:
+        return False
+    grow = z - BOSS_Z
+    p = min(grow, 2.4)
+    if abs(y - 17.0) <= 3.5 and (-CLEAR <= x <= -CLEAR + p or WB + CLEAR - p <= x <= WB + CLEAR):
+        return True
+    return abs(x - WB / 2) <= 4.0 and inside(x, y, CLEAR) and y >= max(76.5, 84.0 - grow)
+
+
+def pilot(x, y):
+    return any(math.hypot(x - sx, y - sy) <= 1.1 for sx, sy in BACK_SCREWS)
+
+
+def side_window(x, y, z):
+    side = "left" if x < 0 else "right" if x > WB else None
+    if side is None:
+        return False
+    for z0, z1 in WIN_ZS:
+        if z0 <= z <= z1 and abs(z - (z0 + z1) / 2) > WIN_MULL / 2:      # horizontal mullion
+            for y0, y1 in SIDE_WINDOWS[side]:
+                if y0 <= y <= y1 and abs(y - (y0 + y1) / 2) > WIN_MULL / 2:  # vertical mullion
+                    return True
+    return False
+
+
+def vent(x, y, z):
+    return y < -CLEAR and VENT_Z[0] <= z <= VENT_Z[1] and any(a <= x <= b for a, b in VENTS_X)
+
+
+def wall(x, y, z):
+    if x >= 45.0 and 7.0 <= y <= 17.0 and z < USB_Z:            # USB-C plug
+        return False
+    if x <= 10.0 and 7.0 <= y <= 48.5 and z >= PORT_W:            # JST/STEMMA "carport"
+        return False
+    if side_window(x, y, z) or vent(x, y, z):
         return False
     return outline(x, y) and not inside(x, y, CLEAR)
 
 
-def wall_back(x, y):
-    if x <= 10.0 and 7.0 <= y <= 48.5:                     # JST + STEMMA QT ports
-        return False
-    return wall(x, y)
-
-
-# Side windows: cut through the left/right walls between depth WIN_Z, with a cross mullion.
-# Left wall only has room above the JST/STEMMA notch; the right wall gets three.
-WIN_Z = (6.5, 12.5)
-WIN_MULL = 0.8
-SIDE_WINDOWS = {"left": [(51.5, 59.5)], "right": [(24.0, 32.0), (37.0, 45.0), (51.5, 59.5)]}
-
-
-def side_window(x, y):
-    side = "left" if x < 0 else "right" if x > WB else None
-    if side is None:
-        return False
-    for y0, y1 in SIDE_WINDOWS[side]:
-        if y0 <= y <= y1:
-            return abs(y - (y0 + y1) / 2) > WIN_MULL / 2   # vertical mullion stays solid
-    return False
+def shell_mask(x, y, z):
+    if z < ENGRAVE:
+        return (front(x, y) or corbel(x, y)) and not front_engrave(x, y)
+    if z < SKIN_THIN:
+        return front(x, y) or corbel(x, y)
+    if z < SKIN:
+        return (front(x, y) and not led_pocket(x, y)) or corbel(x, y)
+    solid = wall(x, y, z) or (z < CORBEL_Z and corbel(x, y)) or boss(x, y, z)
+    return solid and not pilot(x, y)
 
 
 SX0, SX1 = -OUT - EAVE_X - 0.5, WB + OUT + EAVE_X + 0.5
 SY0, SY1 = -OUT - 0.5, HB + OUT + EAVE_T + 4.0
-slab(0.0, ENGRAVE, lambda x, y: (front(x, y) or corbel(x, y)) and not front_engrave(x, y), SX0, SX1, SY0, SY1)
-slab(ENGRAVE, SKIN_THIN, lambda x, y: front(x, y) or corbel(x, y), SX0, SX1, SY0, SY1)
-slab(SKIN_THIN, SKIN, lambda x, y: (front(x, y) and not led_pocket(x, y)) or corbel(x, y), SX0, SX1, SY0, SY1)
-slab(SKIN, CORBEL_Z, lambda x, y: wall(x, y) or corbel(x, y), SX0, SX1, SY0, SY1)
-slab(CORBEL_Z, PORT_W, wall, SX0, SX1, SY0, SY1)
-wz_mid = (WIN_Z[0] + WIN_Z[1]) / 2
-slab(PORT_W, WIN_Z[0], wall_back, SX0, SX1, SY0, SY1)
-slab(WIN_Z[0], wz_mid - WIN_MULL / 2, lambda x, y: wall_back(x, y) and not side_window(x, y), SX0, SX1, SY0, SY1)
-slab(wz_mid - WIN_MULL / 2, wz_mid + WIN_MULL / 2, wall_back, SX0, SX1, SY0, SY1)   # horizontal mullion
-slab(wz_mid + WIN_MULL / 2, WIN_Z[1], lambda x, y: wall_back(x, y) and not side_window(x, y), SX0, SX1, SY0, SY1)
-slab(WIN_Z[1], SHELL_H, wall_back, SX0, SX1, SY0, SY1)
+zs = {0.0, ENGRAVE, SKIN_THIN, SKIN, CORBEL_Z, PORT_W, USB_Z, VENT_Z[0], VENT_Z[1], SHELL_H}
+zs |= {BOSS_Z + 0.5 * i for i in range(16)}
+for z0, z1 in WIN_ZS:
+    m = (z0 + z1) / 2
+    zs |= {z0, z1, m - WIN_MULL / 2, m + WIN_MULL / 2}
+zs = sorted(zs)
+for z0, z1 in zip(zs, zs[1:]):
+    zm = (z0 + z1) / 2
+    slab(z0, z1, lambda x, y, zm=zm: shell_mask(x, y, zm), SX0, SX1, SY0, SY1)
 for hx, hy in HOLES:
     tube(hx, hy, SKIN, POST_W, 2.8, 1.45)
 save("funhouse-shell.stl", mirror_x=True)   # mirrored: you see the bed side from the front
+
+
+# =====================================================================
+# Back wall: flat plate, house outline, window grid for air, sensor + screw holes.
+# =====================================================================
+GRID_ROWS = [4.0, 24.4, 31.65, 46.5, 61.9]
+GRID_COLS = [5.04, WB / 2, 50.84]
+
+
+def back(x, y):
+    if not inside(x, y, OUT):
+        return False
+    holes = SCD_HOLES + PMSA_HOLES + BACK_SCREWS
+    if any(math.hypot(x - hx, y - hy) <= 1.45 for hx, hy in holes):
+        return False
+    if any(math.hypot(x - hx, y - hy) <= 4.5 for hx, hy in holes):
+        return True
+    if not inside(x, y, -0.4):                     # 3 mm border
+        return True
+    return any(abs(y - r) <= 1.5 for r in GRID_ROWS) or any(abs(x - c) <= 1.5 for c in GRID_COLS)
+
+
+slab(0.0, BACK_T, back, -OUT - 0.5, WB + OUT + 0.5, -OUT - 0.5, HB + OUT + 0.5)
+save("funhouse-back.stl")
+
+# sensors (render / fit check only): PCB + sensor body, true depth from the front face
+pcb_z = SHELL_H - STANDOFF_L - SENSOR_PCB
+box(SCD_O[0], SCD_O[1], pcb_z, SCD_O[0] + 50.8, SCD_O[1] + 25.4, pcb_z + SENSOR_PCB)
+box(WB / 2 - 17.5, SCD_O[1] + 1.2, pcb_z - 7.0, WB / 2 + 17.5, SCD_O[1] + 24.2, pcb_z)
+box(PMSA_O[0], PMSA_O[1], pcb_z, PMSA_O[0] + 50.8, PMSA_O[1] + 35.56, pcb_z + SENSOR_PCB)
+box(WB / 2 - 19.0, PMSA_O[1] + 0.3, pcb_z - 12.0, WB / 2 + 19.0, PMSA_O[1] + 35.3, pcb_z)
+assert pcb_z - 12.0 > BOARD_BACK + 1.0, "PMSA003I would hit the FunHouse"
+save("preview-sensors.stl")
 
 
 # =====================================================================
@@ -303,86 +382,24 @@ def shutter_profile(hx, hy, s):
             if 0.0 <= across <= thick:
                 return True
         out = (x - hx) * s                               # glue tab flat against the wall
-        return -0.0 <= out <= 1.0 and -0.5 <= y - hy <= 2.5
+        return 0.0 <= out <= 1.0 and -0.5 <= y - hy <= 2.5
     return mask
 
 
-SHUTTERS = []      # (mask, bounds) in shell coordinates
+SHUTTERS = []      # (mask, xy bounds, z band) in shell coordinates
 for side, s, wx in (("left", -1, -OUT), ("right", 1, WB + OUT)):
     for y0, y1 in SIDE_WINDOWS[side]:
-        hy = y1 + 1.0
-        SHUTTERS.append((shutter_profile(wx, hy, s), (wx - 6.0, wx + 6.0, hy - 7.0, hy + 3.0)))
+        for z0, z1 in WIN_ZS:
+            hy = y1 + 1.0
+            SHUTTERS.append((shutter_profile(wx, hy, s), (wx - 6.0, wx + 6.0, hy - 7.0, hy + 3.0),
+                             (z0 - 0.6, z1 + 0.6)))
 
-# placed version (render / reference only), mirrored like the shell
-SH_Z = (WIN_Z[0] - 0.6, WIN_Z[1] + 0.6)
-for m, (a, b, c, d) in SHUTTERS:
-    slab(SH_Z[0], SH_Z[1], m, a, b, c, d)
+for m, (a, b, c, d), (z0, z1) in SHUTTERS:      # placed version (render only), mirrored like the shell
+    slab(z0, z1, m, a, b, c, d)
 save("preview-shutters-placed.stl", mirror_x=True)
 
-# print layout: each profile flat on the bed, extruded up to the window width
-for i, (m, (a, b, c, d)) in enumerate(SHUTTERS):
-    ox, oy = i * 14.0 - a, -c
-    slab(0.0, SH_Z[1] - SH_Z[0], (lambda mm, ox, oy: lambda x, y: mm(x - ox, y - oy))(m, ox, oy),
+for i, (m, (a, b, c, d), (z0, z1)) in enumerate(SHUTTERS):   # print layout: flat, 2 rows
+    ox, oy = (i % 4) * 14.0 - a, (i // 4) * 12.0 - c
+    slab(0.0, z1 - z0, (lambda mm, ox, oy: lambda x, y: mm(x - ox, y - oy))(m, ox, oy),
          a + ox, b + ox, c + oy, d + oy)
 save("funhouse-shutters.stl")
-
-# =====================================================================
-# Frame: printed flat, posts up. z = height above the print bed.
-# =====================================================================
-T = 3.0
-W = 82.0
-FX, FY = (W - WB) / 2, 76.0          # FunHouse board origin on the frame
-PX, PY = 5.0, 18.0                   # PMSA003I board origin (35.56 x 50.8)
-SX, SY = W - 5.0 - 25.4, 18.0        # SCD-30 board origin, rotated 90 deg
-HOLE_R, PAD_R = 1.45, 4.5           # 2.9 mm through-holes for the standoff threads
-H = FY + HB + OUT + 0.5
-
-
-FH_POSTS = [(FX + hx, FY + hy) for hx, hy in HOLES]
-SENSOR_POSTS = [(PX + 2.5, PY + 2.5), (PX + 33.0, PY + 2.5), (PX + 2.8, PY + 48.3), (PX + 32.8, PY + 15.3)]
-SENSOR_POSTS += [(SX + by, SY + bx) for bx, by in [(2.5, 2.5), (2.5, 22.9), (48.3, 2.5), (48.3, 22.9)]]
-POSTS = FH_POSTS + SENSOR_POSTS
-
-
-def frame(x, y):
-    if any(math.hypot(x - px, y - py) <= HOLE_R for px, py in POSTS):
-        return False                               # standoff through-hole
-    if any(math.hypot(x - px, y - py) <= PAD_R for px, py in POSTS):
-        return True                                # solid pad around each hole
-    return frame_body(x, y)
-
-
-def frame_body(x, y):
-    if not (0 <= x <= W):
-        return False
-    if y <= 76.0:                                  # sensor "yard"
-        if y <= 14.0 or x <= 6.0 or x >= W - 6.0 or 70.0 <= y:
-            return True
-        if abs(y - (PY + 2.5)) <= 3 or abs(y - (PY + 48.3)) <= 3:
-            return True
-        if abs(y - (PY + 15.3)) <= 3 and x <= 41.0:
-            return True
-        if abs(x - 41.0) <= 3:
-            return True
-    bx, by = x - FX, y - FY                         # house back
-    if inside(bx, by, OUT) and not inside(bx, by, -3.0):
-        return True
-    if inside(bx, by, OUT) and (abs(by - 4.7) <= 3 or abs(by - 61.5) <= 3):
-        return True
-    # big window cross over the back opening: looks like a window, stays wide open for air
-    if inside(bx, by, OUT) and 4.7 <= by and (abs(bx - WB / 2) <= 2.0 or abs(by - 33.1) <= 2.0):
-        return True
-    return False
-
-
-slab(0.0, T, frame, 0.0, W, 0.0, H)
-save("funhouse-frame.stl")
-
-# =====================================================================
-# Base: slot holds the frame upright
-# =====================================================================
-BW, LIP, GAP, DEPTH, BH = W + 10.0, 6.0, T + 0.6, 40.0, 15.0
-box(0, 0, 0, BW, LIP, BH)
-box(0, LIP, 0, BW, LIP + GAP, 3.0)
-box(0, LIP + GAP, 0, BW, DEPTH, BH)
-save("funhouse-base.stl")
