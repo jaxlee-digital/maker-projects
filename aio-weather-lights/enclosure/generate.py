@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""House-shaped FunHouse enclosure for the aio-weather-lights project.
+
+Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
+  funhouse-shell.stl  house-shaped front cover. Print FACE DOWN (as exported).
+                      0.6 mm skin over the 5 roof DotStars = light diffuser,
+                      open windows for the display, 3 buttons, light sensor/buzzer,
+                      USB-C "garage", notch for the JST/STEMMA ports, chimney.
+  funhouse-frame.stl  flat back frame: FunHouse mounts at the top, open sensor
+                      "yard" below for the PMSA003I + SCD-30. Kit standoffs bolt
+                      through it with nuts on the back. Print flat.
+  funhouse-base.stl   slot base that holds the frame upright on a desk.
+
+Pure Python (no CAD libraries). Parts are 2.5D: stacked slabs whose outlines are
+sampled on a 0.25 mm grid and merged into boxes, plus round tubes for posts.
+Board geometry measured from Adafruit's CAD model (Adafruit_CAD_Parts/4985 Funhouse).
+Hardware (from a standard M2.5 nylon standoff kit):
+  FunHouse: 4x M2.5 male-female standoffs 10 mm + 6 mm thread, 4 nuts on the back,
+            4x M2.5 x 12 mm screws through the shell posts and the board into the standoffs.
+  Sensors:  8x M2.5 male-female standoffs 6 mm + 6 mm thread, 8 nuts, 8x M2.5 x 6 mm screws.
+"""
+import math
+import os
+import struct
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RES = 0.25
+
+# ---- FunHouse board (board coordinates, mm, front view, origin bottom-left) ----
+WB, HB = 55.88, 85.147
+ROOF_L = (-0.6149, 0.7886, 50.5015)   # n.x, n.y, offset: n . p <= offset
+ROOF_R = (0.6149, 0.7886, 84.8634)
+HOLES = [(3.26, 4.69), (52.5, 4.72), (3.5, 61.5), (52.5, 61.5)]
+DOTSTARS = [(27.9, 82.6), (16.6, 73.9), (38.1, 73.9), (7.5, 66.0), (48.4, 66.0)]
+
+
+def inside(x, y, d=0.0):
+    """Point inside the board outline grown by d mm (negative = shrunk)."""
+    if y < -d or x < -d or x > WB + d or y > HB + d:
+        return False
+    for nx, ny, off in (ROOF_L, ROOF_R):
+        if nx * x + ny * y > off + d:
+            return False
+    return True
+
+
+def in_rect(x, y, x0, y0, x1, y1):
+    return x0 <= x <= x1 and y0 <= y <= y1
+
+
+def chimney(x, y):
+    return in_rect(x, y, 40.5, 66.0, 46.5, 84.0)
+
+
+# ---- mesh helpers ----
+tris = []
+
+
+def quad(a, b, c, d):
+    tris.append((a, b, c))
+    tris.append((a, c, d))
+
+
+def box(x0, y0, z0, x1, y1, z1):
+    p = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+         (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+    quad(p[0], p[3], p[2], p[1]); quad(p[4], p[5], p[6], p[7])
+    quad(p[0], p[1], p[5], p[4]); quad(p[2], p[3], p[7], p[6])
+    quad(p[1], p[2], p[6], p[5]); quad(p[3], p[0], p[4], p[7])
+
+
+def tube(cx, cy, z0, z1, ro, ri, n=40):
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        o0 = (cx + ro * math.cos(a0), cy + ro * math.sin(a0))
+        o1 = (cx + ro * math.cos(a1), cy + ro * math.sin(a1))
+        i0 = (cx + ri * math.cos(a0), cy + ri * math.sin(a0))
+        i1 = (cx + ri * math.cos(a1), cy + ri * math.sin(a1))
+        quad((*o0, z0), (*o1, z0), (*o1, z1), (*o0, z1))
+        quad((*i1, z0), (*i0, z0), (*i0, z1), (*i1, z1))
+        quad((*o0, z1), (*o1, z1), (*i1, z1), (*i0, z1))
+        quad((*i0, z0), (*i1, z0), (*o1, z0), (*o0, z0))
+
+
+def slab(z0, z1, mask, x0, x1, y0, y1):
+    """Fill everywhere mask(x, y) is true between z0 and z1, merged into boxes."""
+    nx = int(math.ceil((x1 - x0) / RES))
+    ny = int(math.ceil((y1 - y0) / RES))
+    open_runs = {}
+    for j in range(ny + 1):
+        runs = set()
+        if j < ny:
+            y = y0 + (j + 0.5) * RES
+            row = [mask(x0 + (i + 0.5) * RES, y) for i in range(nx)]
+            i = 0
+            while i < nx:
+                if row[i]:
+                    s = i
+                    while i < nx and row[i]:
+                        i += 1
+                    runs.add((s, i))
+                else:
+                    i += 1
+        for r in list(open_runs):
+            if r not in runs:
+                js = open_runs.pop(r)
+                box(x0 + r[0] * RES, y0 + js * RES, z0, x0 + r[1] * RES, y0 + j * RES, z1)
+        for r in runs:
+            if r not in open_runs:
+                open_runs[r] = j
+
+
+def save(name, mirror_x=False):
+    path = os.path.join(HERE, name)
+    with open(path, "wb") as f:
+        f.write(name.encode().ljust(80, b" "))
+        f.write(struct.pack("<I", len(tris)))
+        for a, b, c in tris:
+            if mirror_x:  # mirror and swap winding so normals stay outward
+                a, b, c = (-a[0], a[1], a[2]), (-c[0], c[1], c[2]), (-b[0], b[1], b[2])
+            u = [b[i] - a[i] for i in range(3)]
+            v = [c[i] - a[i] for i in range(3)]
+            n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            ln = math.sqrt(sum(k * k for k in n)) or 1.0
+            f.write(struct.pack("<12fH", n[0] / ln, n[1] / ln, n[2] / ln, *a, *b, *c, 0))
+    xs = [p[0] for t in tris for p in t]
+    ys = [p[1] for t in tris for p in t]
+    zs = [p[2] for t in tris for p in t]
+    print("%-20s %6d tris  %.1f x %.1f x %.1f mm" % (
+        name, len(tris), max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)))
+    tris.clear()
+
+
+# =====================================================================
+# Shell: w = depth from the front face (printed face down)
+# =====================================================================
+CLEAR, WALL = 0.6, 2.0
+OUT = CLEAR + WALL            # outer outline offset from the board edge
+SKIN_THIN, SKIN = 0.6, 1.6    # 0.6 mm over the LEDs, 1.6 mm elsewhere
+SHELL_H = 16.6                # front face to the frame plate (board on 10 mm standoffs)
+PORT_W = 5.0                  # left port notch opens from here to the back edge
+POST_W = 5.0                  # posts reach the board's front surface
+
+
+def window(x, y):
+    if in_rect(x, y, 13.0, 26.6, 43.45, 61.3):           # display
+        return True
+    for cy in (54.1, 42.25, 30.5):                         # 3 buttons
+        if in_rect(x, y, 7.0, cy - 4.5, 12.0, cy + 4.5):
+            return True
+    if in_rect(x, y, 29.0, 13.0, 42.25, 22.5):            # "front door": light sensor + buzzer
+        return True
+    if x >= 49.0 and 7.0 <= y <= 17.0:                     # USB-C "garage"
+        return True
+    return any(math.hypot(x - hx, y - hy) <= 1.45 for hx, hy in HOLES)   # screw holes
+
+
+def led_pocket(x, y):
+    return inside(x, y, CLEAR) and any(math.hypot(x - lx, y - ly) <= 4.2 for lx, ly in DOTSTARS)
+
+
+def front(x, y):
+    return (inside(x, y, OUT) or chimney(x, y)) and not window(x, y)
+
+
+def wall(x, y):
+    if x >= 45.0 and 7.0 <= y <= 17.0:                     # USB-C opening, full depth
+        return False
+    return (inside(x, y, OUT) or chimney(x, y)) and not inside(x, y, CLEAR)
+
+
+def wall_back(x, y):
+    if x <= 10.0 and 7.0 <= y <= 48.5:                     # JST + STEMMA QT ports
+        return False
+    return wall(x, y)
+
+
+SX0, SX1, SY0, SY1 = -OUT - 0.5, WB + OUT + 0.5, -OUT - 0.5, HB + OUT + 0.5
+slab(0.0, SKIN_THIN, front, SX0, SX1, SY0, SY1)
+slab(SKIN_THIN, SKIN, lambda x, y: front(x, y) and not led_pocket(x, y), SX0, SX1, SY0, SY1)
+slab(SKIN, PORT_W, wall, SX0, SX1, SY0, SY1)
+slab(PORT_W, SHELL_H, wall_back, SX0, SX1, SY0, SY1)
+for hx, hy in HOLES:
+    tube(hx, hy, SKIN, POST_W, 2.8, 1.45)
+save("funhouse-shell.stl", mirror_x=True)   # mirrored: you see the bed side from the front
+
+# =====================================================================
+# Frame: printed flat, posts up. z = height above the print bed.
+# =====================================================================
+T = 3.0
+W = 82.0
+FX, FY = (W - WB) / 2, 76.0          # FunHouse board origin on the frame
+PX, PY = 5.0, 18.0                   # PMSA003I board origin (35.56 x 50.8)
+SX, SY = W - 5.0 - 25.4, 18.0        # SCD-30 board origin, rotated 90 deg
+HOLE_R, PAD_R = 1.45, 4.5           # 2.9 mm through-holes for the standoff threads
+H = FY + HB + OUT + 0.5
+
+
+FH_POSTS = [(FX + hx, FY + hy) for hx, hy in HOLES]
+SENSOR_POSTS = [(PX + 2.5, PY + 2.5), (PX + 33.0, PY + 2.5), (PX + 2.8, PY + 48.3), (PX + 32.8, PY + 15.3)]
+SENSOR_POSTS += [(SX + by, SY + bx) for bx, by in [(2.5, 2.5), (2.5, 22.9), (48.3, 2.5), (48.3, 22.9)]]
+POSTS = FH_POSTS + SENSOR_POSTS
+
+
+def frame(x, y):
+    if any(math.hypot(x - px, y - py) <= HOLE_R for px, py in POSTS):
+        return False                               # standoff through-hole
+    if any(math.hypot(x - px, y - py) <= PAD_R for px, py in POSTS):
+        return True                                # solid pad around each hole
+    return frame_body(x, y)
+
+
+def frame_body(x, y):
+    if not (0 <= x <= W):
+        return False
+    if y <= 76.0:                                  # sensor "yard"
+        if y <= 14.0 or x <= 6.0 or x >= W - 6.0 or 70.0 <= y:
+            return True
+        if abs(y - (PY + 2.5)) <= 3 or abs(y - (PY + 48.3)) <= 3:
+            return True
+        if abs(y - (PY + 15.3)) <= 3 and x <= 41.0:
+            return True
+        if abs(x - 41.0) <= 3:
+            return True
+    bx, by = x - FX, y - FY                         # house back
+    if inside(bx, by, OUT) and not inside(bx, by, -3.0):
+        return True
+    if inside(bx, by, OUT) and (abs(by - 4.7) <= 3 or abs(by - 61.5) <= 3):
+        return True
+    return chimney(bx, by) and not inside(bx, by, CLEAR)
+
+
+slab(0.0, T, frame, 0.0, W, 0.0, H)
+save("funhouse-frame.stl")
+
+# =====================================================================
+# Base: slot holds the frame upright
+# =====================================================================
+BW, LIP, GAP, DEPTH, BH = W + 10.0, 6.0, T + 0.6, 40.0, 15.0
+box(0, 0, 0, BW, LIP, BH)
+box(0, LIP, 0, BW, LIP + GAP, 3.0)
+box(0, LIP + GAP, 0, BW, DEPTH, BH)
+save("funhouse-base.stl")

@@ -1,0 +1,17 @@
+# Copy to settings.toml on the Sparkle Motion Mini. Never commit the real file.
+CIRCUITPY_WIFI_SSID = "your-wifi"
+CIRCUITPY_WIFI_PASSWORD = "your-wifi-password"
+CIRCUITPY_WEB_API_PASSWORD = "pick-a-password"   # web workflow (this board has no USB drive)
+
+FUNHOUSE_URL = "http://<funhouse-ip>/status"   # shown on the FunHouse screen
+
+# City-level coordinates are plenty for weather
+LATITUDE = "0.00"       # your latitude (city-level is fine)
+LONGITUDE = "0.00"      # your longitude
+
+PIXEL_PIN = "D32"        # pad the strip's data wire is soldered to (D32 or D33)
+NUM_PIXELS = 240         # Adafruit 1461: 60 LED/m x 4 m. Change if you cut it.
+PIXEL_ORDER = "GRB"      # try "GRBW" for RGBW strips, "RGB" if colors look swapped
+MAX_BRIGHTNESS = 40      # percent, daytime (light-brightness feed overrides)
+NIGHT_BRIGHTNESS = 10    # percent, after sunset
+MAX_AMPS = "2.5"         # strip power budget; code dims to stay under it. Keep below your USB-C supply rating.

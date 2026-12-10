@@ -1,0 +1,8 @@
+# Copy to settings.toml on the FunHouse CIRCUITPY drive. Never commit the real file.
+CIRCUITPY_WIFI_SSID = "your-wifi"
+CIRCUITPY_WIFI_PASSWORD = "your-wifi-password"
+ADAFRUIT_AIO_USERNAME = "your-aio-username"
+ADAFRUIT_AIO_KEY = "your-aio-key"
+LATITUDE = "0.00"       # your latitude (city-level is fine)
+LONGITUDE = "0.00"      # your longitude
+MAX_BRIGHTNESS = 40      # default light brightness (percent) until the dashboard slider is set

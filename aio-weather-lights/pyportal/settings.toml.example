@@ -1,0 +1,13 @@
+# Copy to settings.toml on the PyPortal CIRCUITPY drive. Never commit the real file.
+CIRCUITPY_WIFI_SSID = "your-wifi"
+CIRCUITPY_WIFI_PASSWORD = "your-wifi-password"
+
+ADAFRUIT_AIO_USERNAME = "your-aio-username"
+ADAFRUIT_AIO_KEY = "your-aio-key"
+
+LATITUDE = "0.00"       # your latitude (city-level is fine)
+LONGITUDE = "0.00"      # your longitude
+LOCATION_NAME = "My Town"
+
+# Backlight dims below this light-sensor reading. Watch the serial console and tune.
+DARK_LEVEL = 1500
