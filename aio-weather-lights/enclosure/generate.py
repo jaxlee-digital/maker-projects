@@ -19,6 +19,8 @@ Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
   funhouse-back.stl      back wall for house + wing. SCD-30 on standoffs with its sensor
                          poking into a back-wall window; PMSA003I on raised pads in the
                          wing. Captive-nut screws hold it on. Print flat, pads up.
+  funhouse-roof-caps.stl glue-on roof caps (main V cap + wing front plate) for a
+                         1.5 mm front overhang; print in white or a roof color.
   funhouse-shutters.stl  5 Bahama shutters (2 wing front, 3 side windows). Print
                          separately in a second color, glue the tab above each window.
 
@@ -182,6 +184,7 @@ BOARD_BACK = DISPLAY_H + 1.6 + 4.5   # deepest FunHouse part (PCB back + connect
 SHELL_H = 20.0                # front face to the back wall
 PORT_W = 5.0                  # left "carport" (JST/STEMMA plugs) opens from here back
 USB_Z = 12.0                  # USB-C cable tunnel depth (front part only)
+LONG_WIN_Z = 18.0             # side "long window" around the USB-C opening, mullion at USB_Z
 ENGRAVE = 0.4                 # depth of front-face line details
 
 # ---- Florida coastal styling ----
@@ -360,6 +363,9 @@ def front_engrave(x, y):
         if (nx < 0) == (x <= WB / 2) and abs(nx * x + ny * y - off - OUT) <= 0.3 and y < HB + OUT \
                 and x <= WB + OUT:
             return True
+    for ax, bx in ((11.8, 9.6), (44.05, 46.25)):     # angled reveal lines: display reads as a recessed front door
+        if _seg(x, y, ax, 25.95, bx, GROUND_Y + 0.3) <= 0.3:
+            return True
     for x0, x1 in WING_WINDOWS:                      # sills under the wing windows
         if x0 - 1.5 <= x <= x1 + 1.5 and abs(y - (WING_WIN_Y[0] - 1.0)) <= 0.3:
             return True
@@ -418,6 +424,8 @@ def vent(x, y, z):
 def wall(x, y, z):
     if x >= 45.0 and 7.0 <= y <= 17.0 and z < USB_Z:            # USB-C cable tunnel through the wing
         return False
+    if x > WX1 and 7.0 <= y <= 17.0 and SKIN <= z <= LONG_WIN_Z and not (USB_Z <= z <= USB_Z + MULL):
+        return False                                                # ...styled as a long window on the side
     if x <= 10.0 and 7.0 <= y <= 48.5 and z >= PORT_W:            # JST/STEMMA "carport"
         return False
     if WB + CLEAR <= x <= WX0 and 26.0 <= y <= 46.0 and z >= 11.0:   # cable pass SCD-30 -> PMSA003I
@@ -476,6 +484,7 @@ zs = {0.0, ENGRAVE, SKIN_THIN, SKIN, CORBEL_Z, PORT_W, USB_Z, 11.0, VENT_Z[0], V
       SHELL_H - NUT_D, SHELL_H}
 zs |= {BOSS_Z + 0.5 * i for i in range(int(BOSS * 2) + 1)}
 zs |= {0.4 * i for i in range(int(SHELL_H / 0.4) + 1)}        # smooth 45 deg wing roof slopes
+zs |= {LONG_WIN_Z, USB_Z + MULL}
 for z0, z1 in WIN_ZS:
     m = (z0 + z1) / 2
     zs |= {z0, z1, m - MULL / 2, m + MULL / 2}
@@ -588,3 +597,54 @@ for x0, w, hy in FRONT_SH:                           # front ones: out -> -z, ex
     for k in range(start, len(tris)):
         tris[k] = tuple((x0 + q[2], hy + q[1], -q[0]) for q in tris[k])
 save("preview-shutters-placed.stl")
+
+
+# =====================================================================
+# Roof caps (glue on, optional roof color): give both roofs a 1.5 mm front overhang.
+# The shell prints face down, so anything sticking out past the front face has to be
+# a separate part. Main cap = V profile extruded front to back; wing cap = flat plate
+# lying on the wing's 45 deg front slope.
+# =====================================================================
+CAP_T, CAP_OVER = 1.2, 1.5
+R2 = math.sqrt(2.0)
+
+
+def main_cap(x, y):
+    if x < -OUT - EAVE_X or x > WB + OUT + EAVE_X:
+        return False
+    nx, ny, off = ROOF_L if x <= WB / 2 else ROOF_R
+    d = nx * x + ny * y - off
+    return OUT + EAVE_T <= d <= OUT + EAVE_T + CAP_T
+
+
+TIP = WXO + WING_EAVE
+U_MAX = (ROOF_TOP0 - WING_EAVE_Y + CAP_OVER) * R2
+
+
+def wing_cap(x, u):
+    """Plate in roof-plane coordinates: u runs up the front slope from the overhanging edge."""
+    if not 0.0 <= u <= U_MAX:
+        return False
+    z = -CAP_OVER + u / R2
+    y = WING_EAVE_Y + z
+    if not WX0 + 0.2 <= x <= TIP - z:                 # stops at the hip line
+        return False
+    nx, ny, off = ROOF_R                               # stay clear of the main roof's eave
+    if x <= WB + OUT + EAVE_X + 0.3 and y + CAP_T / R2 >= (off + CLEAR - nx * x) / ny - 0.2:
+        return False
+    return True
+
+
+# placed (render only): true coordinates, front overhang at negative z
+slab(-CAP_OVER, SHELL_H, main_cap, -OUT - EAVE_X - 0.5, WB + OUT + EAVE_X + 0.5, 55.0, HB + 12.0)
+start = len(tris)
+slab(0.0, CAP_T, wing_cap, WX0, TIP + CAP_OVER + 0.5, 0.0, U_MAX)
+for k in range(start, len(tris)):
+    tris[k] = tuple((q[0], WING_EAVE_Y - CAP_OVER + q[1] / R2 + q[2] / R2,
+                     -CAP_OVER + q[1] / R2 - q[2] / R2) for q in tris[k])
+save("preview-caps-placed.stl")
+
+# print layout: main cap standing on its V profile, wing cap flat beside it
+slab(0.0, SHELL_H + CAP_OVER, main_cap, -OUT - EAVE_X - 0.5, WB + OUT + EAVE_X + 0.5, 55.0, HB + 12.0)
+slab(0.0, CAP_T, lambda x, y: wing_cap(x + 60.0, y + 30.0), WX0 - 60.0, TIP + 2.0 - 60.0, -30.0, U_MAX - 30.0)
+save("funhouse-roof-caps.stl")

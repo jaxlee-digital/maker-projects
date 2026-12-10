@@ -35,6 +35,7 @@ def parts():
     back = [tuple((p[0], p[1], SHELL_H + p[2]) for p in t) for t in load("funhouse-back.stl")]
     return [(unmirror("funhouse-shell.stl"), (240, 240, 234)),
             (load("preview-shutters-placed.stl"), (85, 120, 155)),
+            (load("preview-caps-placed.stl"), (200, 204, 214)),
             (back, (228, 228, 222)),
             (load("preview-sensors.stl"), (45, 45, 50))]
 

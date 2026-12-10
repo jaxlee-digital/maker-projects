@@ -80,6 +80,8 @@ paver is the reset button, a mailbox (USB-C sits behind it), grass and shrubs.
 - [funhouse-shell.stl](enclosure/funhouse-shell.stl): front, walls and roofs. Print face down,
   as exported. 0.8 mm skin over the LEDs: white filament glows best.
 - [funhouse-back.stl](enclosure/funhouse-back.stl): back wall + sensor mounts. Print flat, pads up.
+- [funhouse-roof-caps.stl](enclosure/funhouse-roof-caps.stl): glue-on roof caps that give both roofs a 1.5 mm
+  front overhang (the shell prints face down, so overhangs are separate). White or a roof color.
 - [funhouse-shutters.stl](enclosure/funhouse-shutters.stl): 5 Bahama shutters (2 wing front,
   3 side windows). Print separately in a second color, glue the tab above each window.
 
