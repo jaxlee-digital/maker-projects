@@ -272,7 +272,7 @@ def outline(x, y):
 
 # ---- wing front windows (open, cross mullions) + their shutters ----
 WING_WINDOWS = [(WX0 + 5.0, WX0 + 23.0), (WX1 - 23.0, WX1 - 5.0)]   # 18 x 12 mm, under the eave
-WING_WIN_Y = (36.5, 48.5)
+WING_WIN_Y = (34.0, 46.0)        # lowered a touch
 MULL = 1.0
 
 
@@ -363,6 +363,9 @@ def front_engrave(x, y):
         if (nx < 0) == (x <= WB / 2) and abs(nx * x + ny * y - off - OUT) <= 0.3 and y < HB + OUT \
                 and x <= WB + OUT:
             return True
+    for lx, ly in DOTSTARS:                          # window frame ring around each LED cutout
+        if abs(math.hypot(x - lx, y - ly) - (LED_HOLE + 0.9)) <= 0.3:
+            return True
     for ax, bx in ((11.8, 9.6), (44.05, 46.25)):     # angled reveal lines: display reads as a recessed front door
         if _seg(x, y, ax, 25.95, bx, GROUND_Y + 0.3) <= 0.3:
             return True
@@ -386,7 +389,12 @@ def window(x, y):
         return True                                              # mailbox arched top
     if wing_window(x, y):
         return True
+    if any(math.hypot(x - lx, y - ly) <= LED_HOLE for lx, ly in DOTSTARS):   # round attic windows: LEDs show through
+        return True
     return any(math.hypot(x - hx, y - hy) <= 1.45 for hx, hy in HOLES)   # screw holes
+
+
+LED_HOLE = 2.4                # open round cutout over each roof DotStar
 
 
 def led_pocket(x, y):
