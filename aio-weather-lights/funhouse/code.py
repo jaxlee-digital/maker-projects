@@ -74,8 +74,8 @@ t_co2_label = text(6, 62, 2, 0xCCCCCC)
 t_pm = text(6, 86, 3, value="PM2.5 --")
 t_pm_label = text(6, 122, 2, 0xCCCCCC)
 t_rh = text(6, 148, 2, value="RH --")
-t_temps = text(6, 174, 2)
-t_out = text(6, 200, 2, 0x88CCFF)
+t_out = text(6, 174, 2, 0x88CCFF)
+t_temps = text(6, 200, 2)
 t_status = text(6, 228, 1, 0x888888, "Starting...")
 
 
@@ -85,7 +85,7 @@ def status(msg):
 
 
 # ---------- status LEDs (the 5 DotStars on top), steady colors only ----------
-# Order: CO2, indoor PM2.5 AQI, humidity, indoor temperature, outdoor AQI
+# Order: CO2, indoor AQI (PM2.5), humidity, outdoor AQI, overall (worst of the four)
 leds = adafruit_dotstar.DotStar(board.DOTSTAR_CLOCK, board.DOTSTAR_DATA, 5,
                                 brightness=0.1, auto_write=False)
 leds.fill(0)
@@ -116,13 +116,19 @@ def temp_color(temp_f):
 
 
 def update_leds():
-    leds[0] = led(wc.co2_color(state["co2"])) if state["co2"] is not None else 0
     pm_aqi = wc.pm25_to_aqi(state["pm25"])
-    leds[1] = led(wc.aqi_color(pm_aqi)) if pm_aqi is not None else 0
-    leds[2] = led(humidity_color(state["humidity"]))
-    leds[3] = led(temp_color(state["temp"]))
     out_aqi = state["outdoor_aqi"]
-    leds[4] = led(wc.aqi_color(out_aqi)) if out_aqi is not None else 0
+    colors = [
+        wc.co2_color(state["co2"]) if state["co2"] is not None else 0,
+        wc.aqi_color(pm_aqi) if pm_aqi is not None else 0,
+        humidity_color(state["humidity"]),
+        wc.aqi_color(out_aqi) if out_aqi is not None else 0,
+    ]
+    rank = [wc.THEME_GOOD, wc.THEME_OK, wc.THEME_WARN, wc.THEME_BAD, wc.THEME_WORST]
+    known = [c for c in colors if c in rank]
+    overall = max(known, key=rank.index) if known else 0
+    for i, c in enumerate(colors + [overall]):
+        leds[i] = led(c)
     leds.show()
 
 
