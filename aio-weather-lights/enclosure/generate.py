@@ -12,7 +12,8 @@ Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
                          display opening sized to the screen so it sits flush; buttons,
                          light sensor/buzzer "door", left "carport" for the JST/STEMMA
                          cables; engraved solar panels; coastal trim (fascia + overhang,
-                         eave brackets, pillars + louvered transom), side windows,
+                         eave brackets), a yard with ground line, sidewalk (reset button
+                         cutout), driveway, grass and shrubs; side windows,
                          foundation vents; USB-C cable runs straight in through the
                          wing's right wall.
   funhouse-back.stl      back wall for house + wing. SCD-30 on standoffs with its sensor
@@ -254,6 +255,67 @@ def wing_window(x, y):
     return False
 
 
+# ---- yard: ground line, sidewalk to the door (reset button), driveway, grass, bushes ----
+GROUND_Y = 24.9               # "bottom of the house": just under the display, across under the wing windows
+SIDEWALK_TOP = (27.6, 43.6)   # x span at the ground line
+SIDEWALK_BOT = (23.5, 47.7)   # x span at the bottom edge
+DRIVEWAY = (48.4, 57.6)
+BUSHES = [(x0 + 3.5, 21.0) for x0, _ in WING_WINDOWS] + [(x1 - 3.5, 21.0) for _, x1 in WING_WINDOWS] \
+    + [((x0 + x1) / 2, 20.2) for x0, x1 in WING_WINDOWS] + [(5.5, 19.5), (11.0, 21.0)]
+
+
+def _seg(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+
+def _rand(i, j, k):
+    return ((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)) % 1000 / 1000.0
+
+
+def sidewalk_x(y):
+    t = (y + OUT) / (GROUND_Y + OUT)
+    return (SIDEWALK_BOT[0] + (SIDEWALK_TOP[0] - SIDEWALK_BOT[0]) * t,
+            SIDEWALK_BOT[1] + (SIDEWALK_TOP[1] - SIDEWALK_BOT[1]) * t)
+
+
+def in_sidewalk(x, y):
+    x0, x1 = sidewalk_x(y)
+    return x0 <= x <= x1 and y < GROUND_Y
+
+
+def yard_engrave(x, y):
+    if abs(y - GROUND_Y) <= 0.3:                                   # ground line
+        return True
+    if y >= GROUND_Y - 0.3 or y < -OUT + 0.8:
+        return False
+    x0, x1 = sidewalk_x(y)
+    if in_sidewalk(x, y):                                          # sidewalk: edges + paver joints
+        return x - x0 <= 0.5 or x1 - x <= 0.5 or (y + OUT) % 3.2 < 0.45
+    if DRIVEWAY[0] <= x <= DRIVEWAY[1] and y < 7.0:                 # driveway out of the USB "garage"
+        return x - DRIVEWAY[0] <= 0.5 or DRIVEWAY[1] - x <= 0.5 or abs(x - sum(DRIVEWAY) / 2) <= 0.2
+    if x0 - 0.8 <= x <= x1 + 0.8 or (DRIVEWAY[0] - 0.8 <= x <= DRIVEWAY[1] + 0.8 and y < 7.8):
+        return False
+    for bx, by in BUSHES:                                          # round shrubs (rings + a leaf arc)
+        d = math.hypot(x - bx, y - by)
+        if d <= 3.3:
+            return abs(d - 2.7) <= 0.25 or (abs(d - 1.4) <= 0.22 and y > by)
+    cw, ch = 3.0, 2.6                                              # grass tufts, jittered grid
+    ci, cj = int(math.floor((x + 10) / cw)), int(math.floor((y + 10) / ch))
+    for i in (ci - 1, ci, ci + 1):
+        for j in (cj - 1, cj):
+            bx = i * cw - 10 + 0.9 + 1.2 * _rand(i, j, 1)
+            by = j * ch - 10 + 0.3 + 0.8 * _rand(i, j, 2)
+            if by + 2.0 > GROUND_Y - 0.6:
+                continue
+            for ang, ln in ((-28, 1.5), (0, 2.0), (26, 1.6)):
+                r = math.radians(ang + 10 * (_rand(i, j, 3) - 0.5))
+                if _seg(x, y, bx, by, bx + ln * math.sin(r), by + ln * math.cos(r)) <= 0.24:
+                    return True
+    return False
+
+
 def front_engrave(x, y):
     """Line details cut 0.4 mm into the front face (prints fine face down)."""
     if solar_cell(x, y):
@@ -262,17 +324,12 @@ def front_engrave(x, y):
         if (nx < 0) == (x <= WB / 2) and abs(nx * x + ny * y - off - OUT) <= 0.3 and y < HB + OUT \
                 and x <= WB + OUT:
             return True
-    if 26.4 <= x <= 45.0 and 0.0 <= y <= 25.6:      # entry: two pillars and a louvered transom
-        if abs(x - 27.0) <= 0.3 or abs(x - 44.4) <= 0.3:
-            return True
-        if 29.0 <= x <= 42.25 and 22.9 <= y <= 25.0 and (y - 22.9) % 0.75 < 0.35:
-            return True
     if WX0 <= x <= WXO and abs(y - (wing_top(x) - WING_ROOF_T - 0.6)) <= 0.3:   # wing fascia line
         return True
     for x0, x1 in WING_WINDOWS:                      # sills under the wing windows
         if x0 - 1.5 <= x <= x1 + 1.5 and abs(y - (WING_WIN_Y[0] - 1.0)) <= 0.3:
             return True
-    return False
+    return yard_engrave(x, y)
 
 
 def window(x, y):
@@ -281,7 +338,7 @@ def window(x, y):
     for cy in (54.1, 42.25, 30.5):                         # 3 buttons
         if in_rect(x, y, 7.0, cy - 4.5, 12.0, cy + 4.5):
             return True
-    if in_rect(x, y, 29.0, 13.0, 42.25, 22.5):            # "front door": light sensor + buzzer
+    if in_rect(x, y, 29.0, 13.0, 42.25, 22.5):            # sidewalk cutout: reset button + buzzer
         return True
     if 49.0 <= x <= WB + CLEAR and 7.0 <= y <= 17.0:       # USB-C "garage"
         return True
