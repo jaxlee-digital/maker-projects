@@ -11,15 +11,15 @@ Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
                          0.8 mm skin over the 5 roof DotStars = light diffuser;
                          display opening sized to the screen so it sits flush; buttons,
                          light sensor/buzzer "door", left "carport" for the JST/STEMMA
-                         cables; engraved solar panels; coastal trim (fascia + overhang,
+                         cables; coastal trim (fascia + overhang,
                          eave brackets), a yard with ground line, sidewalk (reset button
-                         cutout), driveway, grass and shrubs; side windows,
+                         cutout), mailbox, grass and shrubs; hip-roofed wing; side windows,
                          foundation vents; USB-C cable runs straight in through the
                          wing's right wall.
   funhouse-back.stl      back wall for house + wing. SCD-30 on standoffs with its sensor
                          poking into a back-wall window; PMSA003I on raised pads in the
                          wing. Captive-nut screws hold it on. Print flat, pads up.
-  funhouse-shutters.stl  2 Bahama shutters for the wing's front windows. Print
+  funhouse-shutters.stl  5 Bahama shutters (2 wing front, 3 side windows). Print
                          separately in a second color, glue the tab above each window.
 
 Pure Python (no CAD libraries). Parts are 2.5D: stacked slabs whose outlines are
@@ -194,12 +194,14 @@ WX0 = WB + OUT                # wing interior starts at the main house's right w
 WING_IN_W = 53.8              # 50.8 mm sensor board + clearance
 WX1 = WX0 + WING_IN_W         # wing interior right face
 WXO = WX1 + WALL              # wing outer right face
-ROOF_TOP0, ROOF_DROP = 59.5, 0.027     # low shed roof, 59.5 mm at the main house, falling to the right
+ROOF_TOP0 = 60.0              # wing ridge height (just under the main house's eave)
+HIP_RUN, HIP_SLOPE = 8.0, 0.45         # right end of the wing roof angles down (hip)
 WING_ROOF_T, WING_EAVE = 2.0, 2.5
 
 
 def wing_top(x):
-    return ROOF_TOP0 - ROOF_DROP * (x - WX0)
+    hip_x = WXO - HIP_RUN
+    return ROOF_TOP0 if x <= hip_x else ROOF_TOP0 - HIP_SLOPE * (x - hip_x)
 
 
 def wing_outline(x, y):
@@ -255,34 +257,23 @@ def wing_window(x, y):
     return False
 
 
-# ---- yard: ground line, sidewalk to the door (reset button), driveway, grass, bushes ----
+# ---- yard: ground line, sidewalk to the door (reset button), mailbox post, grass, shrubs ----
 GROUND_Y = 24.9               # "bottom of the house": just under the display, across under the wing windows
-SIDEWALK_TOP = (27.6, 43.6)   # x span at the ground line
-SIDEWALK_BOT = (23.5, 47.7)   # x span at the bottom edge
-DRIVEWAY = (48.4, 57.6)
+RESET = (31.5, 17.6)          # reset button center (board coords)
+PAVER_W, PAVER_H, JOINT = 7.0, 8.0, 0.6   # each paver = the reset cutout size
+BUZZER = (37.75, 17.9)        # buzzer: small round sound hole under a shrub
+MAILBOX = (49.0, WB + CLEAR)  # opening x span (y 7-17 + arch); USB-C sits behind it
 BUSHES = [(x0 + 3.5, 21.0) for x0, _ in WING_WINDOWS] + [(x1 - 3.5, 21.0) for _, x1 in WING_WINDOWS] \
     + [((x0 + x1) / 2, 20.2) for x0, x1 in WING_WINDOWS] + [(5.5, 19.5), (11.0, 21.0)]
 
 
-def _seg(px, py, ax, ay, bx, by):
-    dx, dy = bx - ax, by - ay
-    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-    return math.hypot(px - ax - t * dx, py - ay - t * dy)
-
-
-def _rand(i, j, k):
-    return ((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)) % 1000 / 1000.0
-
-
 def sidewalk_x(y):
-    t = (y + OUT) / (GROUND_Y + OUT)
-    return (SIDEWALK_BOT[0] + (SIDEWALK_TOP[0] - SIDEWALK_BOT[0]) * t,
-            SIDEWALK_BOT[1] + (SIDEWALK_TOP[1] - SIDEWALK_BOT[1]) * t)
+    return RESET[0] - PAVER_W / 2 - JOINT, RESET[0] + PAVER_W / 2 + JOINT
 
 
-def in_sidewalk(x, y):
-    x0, x1 = sidewalk_x(y)
-    return x0 <= x <= x1 and y < GROUND_Y
+def reset_cutout(x, y):
+    """The paver centered on the reset button is open."""
+    return abs(x - RESET[0]) <= PAVER_W / 2 and abs(y - RESET[1]) <= PAVER_H / 2
 
 
 def yard_engrave(x, y):
@@ -291,13 +282,24 @@ def yard_engrave(x, y):
     if y >= GROUND_Y - 0.3 or y < -OUT + 0.8:
         return False
     x0, x1 = sidewalk_x(y)
-    if in_sidewalk(x, y):                                          # sidewalk: edges + paver joints
-        return x - x0 <= 0.5 or x1 - x <= 0.5 or (y + OUT) % 3.2 < 0.45
-    if DRIVEWAY[0] <= x <= DRIVEWAY[1] and y < 7.0:                 # driveway out of the USB "garage"
-        return x - DRIVEWAY[0] <= 0.5 or DRIVEWAY[1] - x <= 0.5 or abs(x - sum(DRIVEWAY) / 2) <= 0.2
-    if x0 - 0.8 <= x <= x1 + 0.8 or (DRIVEWAY[0] - 0.8 <= x <= DRIVEWAY[1] + 0.8 and y < 7.8):
+    if x0 <= x <= x1:                                              # sidewalk: one column of pavers
+        if x - x0 <= JOINT or x1 - x <= JOINT:
+            return True
+        k = (y - (RESET[1] - PAVER_H / 2)) % (PAVER_H + JOINT)
+        return k >= PAVER_H                                        # joint between pavers
+    if math.hypot(x - BUZZER[0], y - BUZZER[1]) <= 3.8:            # shrub ring around the buzzer hole
+        return abs(math.hypot(x - BUZZER[0], y - BUZZER[1]) - 3.3) <= 0.25
+    mx = sum(MAILBOX) / 2
+    if y < 7.0 and abs(x - mx) <= 1.6:                             # mailbox post
+        return abs(abs(x - mx) - 1.1) <= 0.25
+    if abs(x - (MAILBOX[0] - 0.9)) <= 0.25 and 12.0 <= y <= 16.5:  # mailbox flag
+        return True
+    if MAILBOX[0] - 0.9 <= x <= MAILBOX[0] - 0.9 + 2.2 and abs(y - 16.2) <= 0.3:
         return False
-    for bx, by in BUSHES:                                          # round shrubs (rings + a leaf arc)
+    if x0 - 0.8 <= x <= x1 + 0.8 or (abs(x - mx) <= 2.4 and y < 7.6) \
+            or (MAILBOX[0] - 1.8 <= x <= MAILBOX[1] + 0.8 and y < 21.5):
+        return False
+    for bx, by in BUSHES:                                          # round shrubs
         d = math.hypot(x - bx, y - by)
         if d <= 3.3:
             return abs(d - 2.7) <= 0.25 or (abs(d - 1.4) <= 0.22 and y > by)
@@ -316,16 +318,29 @@ def yard_engrave(x, y):
     return False
 
 
+def _seg(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+
+def _rand(i, j, k):
+    return ((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)) % 1000 / 1000.0
+
+
 def front_engrave(x, y):
     """Line details cut 0.4 mm into the front face (prints fine face down)."""
-    if solar_cell(x, y):
-        return True
     for nx, ny, off in (ROOF_L, ROOF_R):             # fascia trim line along the main roof
         if (nx < 0) == (x <= WB / 2) and abs(nx * x + ny * y - off - OUT) <= 0.3 and y < HB + OUT \
                 and x <= WB + OUT:
             return True
     if WX0 <= x <= WXO and abs(y - (wing_top(x) - WING_ROOF_T - 0.6)) <= 0.3:   # wing fascia line
         return True
+    mid = (WX0 + WX1) / 2                            # peaked-roof line over the wing windows
+    if WX0 + 3.0 <= x <= WX1 - 3.0:
+        peak_y = 56.4 - 5.0 * abs(x - mid) / (mid - WX0 - 3.0)
+        if abs(y - peak_y) <= 0.3:
+            return True
     for x0, x1 in WING_WINDOWS:                      # sills under the wing windows
         if x0 - 1.5 <= x <= x1 + 1.5 and abs(y - (WING_WIN_Y[0] - 1.0)) <= 0.3:
             return True
@@ -338,10 +353,12 @@ def window(x, y):
     for cy in (54.1, 42.25, 30.5):                         # 3 buttons
         if in_rect(x, y, 7.0, cy - 4.5, 12.0, cy + 4.5):
             return True
-    if in_rect(x, y, 29.0, 13.0, 42.25, 22.5):            # sidewalk cutout: reset button + buzzer
+    if reset_cutout(x, y) or math.hypot(x - BUZZER[0], y - BUZZER[1]) <= 2.2:   # reset paver + buzzer hole
         return True
-    if 49.0 <= x <= WB + CLEAR and 7.0 <= y <= 17.0:       # USB-C "garage"
+    if MAILBOX[0] <= x <= MAILBOX[1] and 7.0 <= y <= 17.0:       # mailbox body (USB-C behind it)
         return True
+    if y > 17.0 and math.hypot(x - sum(MAILBOX) / 2, y - 17.0) <= (MAILBOX[1] - MAILBOX[0]) / 2:
+        return True                                              # mailbox arched top
     if wing_window(x, y):
         return True
     return any(math.hypot(x - hx, y - hy) <= 1.45 for hx, hy in HOLES)   # screw holes
@@ -513,11 +530,11 @@ save("preview-sensors.stl")
 
 
 # =====================================================================
-# Bahama shutters for the two wing windows: printed flat (profile on the bed,
-# extruded to the window width), glued to the front face above each window.
+# Bahama shutters (printed separately, glued on): 2 over the wing's front windows,
+# 3 over the side windows. Each prints flat: profile on the bed, extruded to the window width.
 # =====================================================================
-def shutter_profile(mask_x0=0.0):
-    """Profile in (out, y): out = distance in front of the wall, hinge at (0, 0)."""
+def shutter_profile():
+    """Profile in (out, y): out = distance out from the wall, hinge at (0, 0)."""
     a = math.radians(SHUTTER_ANGLE)
     dx, dy = math.sin(a), -math.cos(a)
     px, py = math.cos(a), math.sin(a)
@@ -531,17 +548,24 @@ def shutter_profile(mask_x0=0.0):
     return mask
 
 
-SH_W = [x1 - x0 + 1.2 for x0, x1 in WING_WINDOWS]
 prof = shutter_profile()
-for i, w in enumerate(SH_W):                         # print layout
-    oy = i * 12.0
+FRONT_SH = [(x0 - 0.6, x1 - x0 + 1.2, WING_WIN_Y[1] + 1.0) for x0, x1 in WING_WINDOWS]   # x start, width, hinge y
+SIDE_SH = [(-OUT, -1, y1 + 1.0) for _, y1 in SIDE_WINDOWS["left"]] + \
+          [(WXO, 1, y1 + 1.0) for _, y1 in SIDE_WINDOWS["right"]]                         # wall x, dir, hinge y
+SIDE_Z = (WIN_ZS[0][0] - 0.6, WIN_ZS[0][1] + 0.6)
+
+widths = [w for _, w, _ in FRONT_SH] + [SIDE_Z[1] - SIDE_Z[0]] * len(SIDE_SH)
+for i, w in enumerate(widths):                       # print layout: one row per shutter
+    oy = i * 11.0
     slab(0.0, w, lambda x, y, oy=oy: prof(x, y - oy), -0.5, 6.0, oy - 7.0, oy + 3.0)
 save("funhouse-shutters.stl")
 
-hinge_y = WING_WIN_Y[1] + 1.0                        # placed (render only): out -> -z, extrude -> x
-for (x0, x1), w in zip(WING_WINDOWS, SH_W):
+for wx, sgn, hy in SIDE_SH:                          # placed (render only), true coordinates
+    slab(SIDE_Z[0], SIDE_Z[1], lambda x, y, wx=wx, sgn=sgn, hy=hy: prof(sgn * (x - wx), y - hy),
+         wx - 7.0, wx + 7.0, hy - 7.0, hy + 3.0)
+for x0, w, hy in FRONT_SH:                           # front ones: out -> -z, extrude -> x
     start = len(tris)
     slab(0.0, w, prof, -0.5, 6.0, -7.0, 3.0)
     for k in range(start, len(tris)):
-        tris[k] = tuple((x0 - 0.6 + p[2], hinge_y + p[1], -p[0]) for p in tris[k])
+        tris[k] = tuple((x0 + q[2], hy + q[1], -q[0]) for q in tris[k])
 save("preview-shutters-placed.stl")

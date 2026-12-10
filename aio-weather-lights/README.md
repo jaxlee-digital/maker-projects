@@ -71,27 +71,30 @@ minutes), plus `light-mode` (toggle) and `light-brightness` (slider) for the das
 
 ## Enclosure
 
-A Florida-coastal house. The FunHouse is the front; the PMSA003I and SCD-30 sit inside,
-behind it, on the back wall. Side windows, foundation vents and an open window grid on the
-back keep room air moving past the sensors. Stands on its own flat bottom.
+A Florida-coastal house. The FunHouse is the main house with its screen flush to the
+front; a one-story wing on the right holds the PMSA003I behind two windows; the SCD-30
+sits behind the FunHouse with its sensor facing out the back. About 123 x 94 x 23 mm,
+stands on its own. The front yard is engraved: ground line, a paver sidewalk whose open
+paver is the reset button, a mailbox (USB-C sits behind it), grass and shrubs.
 
-- [funhouse-shell.stl](enclosure/funhouse-shell.stl): front, walls and roof. Print face down,
+- [funhouse-shell.stl](enclosure/funhouse-shell.stl): front, walls and roofs. Print face down,
   as exported. 0.8 mm skin over the LEDs: white filament glows best.
-- [funhouse-back.stl](enclosure/funhouse-back.stl): back wall + sensor mount. Print flat.
-- [funhouse-shutters.stl](enclosure/funhouse-shutters.stl): 8 Bahama shutters. Print
-  separately in a second color, glue the tab to the wall above each side window.
+- [funhouse-back.stl](enclosure/funhouse-back.stl): back wall + sensor mounts. Print flat, pads up.
+- [funhouse-shutters.stl](enclosure/funhouse-shutters.stl): 5 Bahama shutters (2 wing front,
+  3 side windows). Print separately in a second color, glue the tab above each window.
 
-Hardware (any M2.5 nylon standoff kit):
+Hardware (M2.5 nylon standoff kit):
 
-- FunHouse: 4x M2.5 x 10 mm screws from the front through the shell posts and board, 4 nuts behind.
-- Sensors: 8x M2.5 6+6 mm male-female standoffs through the back wall (nuts outside),
-  8x M2.5 x 6 mm screws. Sensors face forward; STEMMA QT cables run inside.
-- Back wall: 3x M2.5 x 10 mm screws into the shell's pilot holes.
+- FunHouse: 4x M2.5 x 8 screws from the front through the shell posts and board, 4 nuts.
+- SCD-30: 4x M2.5 6+6 male-female standoffs (x6 screws on the sensor side, nuts outside the back wall).
+- PMSA003I: 4x M2.5 x 12 screws through the board, back-wall pads and wall, nuts outside.
+- Back wall: 4x M2.5 x 8 screws into nuts dropped in the hex pockets in the shell.
+- USB-C: a straight cable goes in through the wing's right wall.
 
 0.2 mm layers, no supports. `generate.py` rebuilds the STLs and `render.py` draws the
 previews, both plain Python (Pillow for the renders). Not test-printed yet.
 
-![Front](enclosure/render-front.png)
+![Front](enclosure/preview-shell-front.png)
 
 ## License
 
