@@ -6,7 +6,8 @@ Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
                       0.6 mm skin over the 5 roof DotStars = light diffuser,
                       open windows for the display, 3 buttons, light sensor/buzzer,
                       USB-C "garage", notch for the JST/STEMMA ports, and two
-                      solar panels engraved on the roof (no chimney: Florida).
+                      solar panels engraved on the roof (no chimney: Florida),
+                      and windows with cross mullions in the side walls.
   funhouse-frame.stl  flat back frame: FunHouse mounts at the top, open sensor
                       "yard" below for the PMSA003I + SCD-30. Kit standoffs bolt
                       through it with nuts on the back. Print flat.
@@ -205,7 +206,31 @@ slab(0.0, PANEL_DEPTH, lambda x, y: front(x, y) and not solar_cell(x, y), SX0, S
 slab(PANEL_DEPTH, SKIN_THIN, front, SX0, SX1, SY0, SY1)
 slab(SKIN_THIN, SKIN, lambda x, y: front(x, y) and not led_pocket(x, y), SX0, SX1, SY0, SY1)
 slab(SKIN, PORT_W, wall, SX0, SX1, SY0, SY1)
-slab(PORT_W, SHELL_H, wall_back, SX0, SX1, SY0, SY1)
+# Side windows: cut through the left/right walls between depth WIN_Z, with a cross mullion.
+# Left wall only has room above the JST/STEMMA notch; the right wall gets three.
+WIN_Z = (6.5, 12.5)
+WIN_MULL = 0.8
+SIDE_WINDOWS = {"left": [(51.5, 59.5)], "right": [(24.0, 32.0), (37.0, 45.0), (51.5, 59.5)]}
+
+
+def side_window(x, y, mullion_band):
+    side = "left" if x < 0 else "right" if x > WB else None
+    if side is None:
+        return False
+    for y0, y1 in SIDE_WINDOWS[side]:
+        if y0 <= y <= y1:
+            if mullion_band or abs(y - (y0 + y1) / 2) <= WIN_MULL / 2:
+                return False     # mullions stay solid
+            return True
+    return False
+
+
+wz_mid = (WIN_Z[0] + WIN_Z[1]) / 2
+slab(PORT_W, WIN_Z[0], wall_back, SX0, SX1, SY0, SY1)
+slab(WIN_Z[0], wz_mid - WIN_MULL / 2, lambda x, y: wall_back(x, y) and not side_window(x, y, False), SX0, SX1, SY0, SY1)
+slab(wz_mid - WIN_MULL / 2, wz_mid + WIN_MULL / 2, wall_back, SX0, SX1, SY0, SY1)
+slab(wz_mid + WIN_MULL / 2, WIN_Z[1], lambda x, y: wall_back(x, y) and not side_window(x, y, False), SX0, SX1, SY0, SY1)
+slab(WIN_Z[1], SHELL_H, wall_back, SX0, SX1, SY0, SY1)
 for hx, hy in HOLES:
     tube(hx, hy, SKIN, POST_W, 2.8, 1.45)
 save("funhouse-shell.stl", mirror_x=True)   # mirrored: you see the bed side from the front
@@ -252,6 +277,9 @@ def frame_body(x, y):
     if inside(bx, by, OUT) and not inside(bx, by, -3.0):
         return True
     if inside(bx, by, OUT) and (abs(by - 4.7) <= 3 or abs(by - 61.5) <= 3):
+        return True
+    # big window cross over the back opening: looks like a window, stays wide open for air
+    if inside(bx, by, OUT) and 4.7 <= by and (abs(bx - WB / 2) <= 2.0 or abs(by - 33.1) <= 2.0):
         return True
     return False
 
