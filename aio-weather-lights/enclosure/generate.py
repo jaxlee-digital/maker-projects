@@ -246,8 +246,8 @@ def outline(x, y):
 
 
 # ---- wing front windows (open, cross mullions) + their shutters ----
-WING_WINDOWS = [(WX0 + 8.0, WX0 + 21.0), (WX1 - 21.0, WX1 - 8.0)]   # smaller, set high
-WING_WIN_Y = (40.0, 49.0)
+WING_WINDOWS = [(WX0 + 5.0, WX0 + 23.0), (WX1 - 23.0, WX1 - 5.0)]   # 18 x 12 mm, under the eave
+WING_WIN_Y = (36.5, 48.5)
 MULL = 1.0
 
 
