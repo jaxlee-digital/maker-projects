@@ -199,6 +199,9 @@ HIP_RUN, HIP_SLOPE = 8.0, 0.45         # right end of the wing roof angles down 
 WING_ROOF_T, WING_EAVE = 2.0, 2.5
 
 
+WING_EAVE_Y = 55.5            # wing roof eave line on the front
+
+
 def wing_top(x):
     hip_x = WXO - HIP_RUN
     return ROOF_TOP0 if x <= hip_x else ROOF_TOP0 - HIP_SLOPE * (x - hip_x)
@@ -242,8 +245,8 @@ def outline(x, y):
 
 
 # ---- wing front windows (open, cross mullions) + their shutters ----
-WING_WINDOWS = [(WX0 + 5.0, WX0 + 22.0), (WX1 - 22.0, WX1 - 5.0)]
-WING_WIN_Y = (27.0, 45.0)
+WING_WINDOWS = [(WX0 + 8.0, WX0 + 21.0), (WX1 - 21.0, WX1 - 8.0)]   # smaller, set high
+WING_WIN_Y = (42.0, 51.0)
 MULL = 1.0
 
 
@@ -258,13 +261,13 @@ def wing_window(x, y):
 
 
 # ---- yard: ground line, sidewalk to the door (reset button), mailbox post, grass, shrubs ----
-GROUND_Y = 24.9               # "bottom of the house": just under the display, across under the wing windows
+GROUND_Y = 21.6               # "bottom of the house": top of the reset paver, so the display reads as recessed
 RESET = (31.5, 17.6)          # reset button center (board coords)
 PAVER_W, PAVER_H, JOINT = 7.0, 8.0, 0.6   # each paver = the reset cutout size
 BUZZER = (37.75, 17.9)        # buzzer: small round sound hole under a shrub
 MAILBOX = (49.0, WB + CLEAR)  # opening x span (y 7-17 + arch); USB-C sits behind it
-BUSHES = [(x0 + 3.5, 21.0) for x0, _ in WING_WINDOWS] + [(x1 - 3.5, 21.0) for _, x1 in WING_WINDOWS] \
-    + [((x0 + x1) / 2, 20.2) for x0, x1 in WING_WINDOWS] + [(5.5, 19.5), (11.0, 21.0)]
+BUSHES = [(x0 + 3.5, 17.4) for x0, _ in WING_WINDOWS] + [(x1 - 3.5, 17.4) for _, x1 in WING_WINDOWS] \
+    + [((x0 + x1) / 2, 16.8) for x0, x1 in WING_WINDOWS] + [(5.5, 16.2), (11.0, 17.4)]
 
 
 def sidewalk_x(y):
@@ -334,13 +337,13 @@ def front_engrave(x, y):
         if (nx < 0) == (x <= WB / 2) and abs(nx * x + ny * y - off - OUT) <= 0.3 and y < HB + OUT \
                 and x <= WB + OUT:
             return True
-    if WX0 <= x <= WXO and abs(y - (wing_top(x) - WING_ROOF_T - 0.6)) <= 0.3:   # wing fascia line
-        return True
-    mid = (WX0 + WX1) / 2                            # peaked-roof line over the wing windows
-    if WX0 + 3.0 <= x <= WX1 - 3.0:
-        peak_y = 56.4 - 5.0 * abs(x - mid) / (mid - WX0 - 3.0)
-        if abs(y - peak_y) <= 0.3:
+    if WX0 <= x and wing_outline(x, y):              # wing roof (per sketch): eave line + gable-end lines
+        if abs(y - WING_EAVE_Y) <= 0.3 and y <= wing_top(x):
             return True
+        if WING_EAVE_Y <= y <= wing_top(x):
+            t = (y - WING_EAVE_Y) / (ROOF_TOP0 - WING_EAVE_Y)
+            if abs(x - (WX0 + 1.0)) <= 0.3 or abs(x - (WX0 + 1.0 + 8.0 * t)) <= 0.3:
+                return True
     for x0, x1 in WING_WINDOWS:                      # sills under the wing windows
         if x0 - 1.5 <= x <= x1 + 1.5 and abs(y - (WING_WIN_Y[0] - 1.0)) <= 0.3:
             return True
