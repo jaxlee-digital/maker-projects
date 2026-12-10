@@ -13,7 +13,7 @@ Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
                          light sensor/buzzer "door", left "carport" for the JST/STEMMA
                          cables; coastal trim (fascia + overhang,
                          eave brackets), a yard with ground line, sidewalk (reset button
-                         cutout), mailbox, grass and shrubs; hip-roofed wing; side windows,
+                         cutout), mailbox, grass and shrubs; real 3D hip roof on the wing; side windows,
                          foundation vents; USB-C cable runs straight in through the
                          wing's right wall.
   funhouse-back.stl      back wall for house + wing. SCD-30 on standoffs with its sensor
@@ -194,18 +194,26 @@ WX0 = WB + OUT                # wing interior starts at the main house's right w
 WING_IN_W = 53.8              # 50.8 mm sensor board + clearance
 WX1 = WX0 + WING_IN_W         # wing interior right face
 WXO = WX1 + WALL              # wing outer right face
-ROOF_TOP0 = 67.0              # wing ridge: tucks under the main roof's right slope (per sketch)
-HIP_RUN = 6.0                 # right end of the wing roof angles down to the eave tip (hip)
-WING_ROOF_T, WING_EAVE = 2.0, 2.5
+# Wing roof is a real 3D hip roof: 45 deg slopes up from the front eave, the back and the
+# right end to a ridge that tucks under the main roof. 45 deg prints face down without supports.
+ROOF_TOP0 = 67.0              # ridge height
+WING_EAVE_Y = 54.0            # eave height at the front face and at the right overhang tip
+WING_BACK_Y = 60.0            # roof height where it meets the back wall
+WING_ROOF_T, WING_EAVE = 2.4, 2.5    # slab thickness (vertical), right overhang past the wall
+WING_PITCH = 1.0              # rise per mm (45 deg)
 
 
-WING_EAVE_Y = 54.0            # wing roof eave line on the front (roof band = eave to ridge)
+def wing_surface(x, z):
+    """Top of the wing roof at (x, depth z)."""
+    return min(ROOF_TOP0,
+               WING_EAVE_Y + WING_PITCH * z,                          # front slope
+               WING_BACK_Y + WING_PITCH * (SHELL_H - z),              # back slope
+               WING_EAVE_Y + WING_PITCH * (WXO + WING_EAVE - x))      # hip on the right end
 
 
 def wing_top(x):
-    hip_x = WXO - HIP_RUN
-    slope = (ROOF_TOP0 - WING_EAVE_Y - 0.5) / (HIP_RUN + WING_EAVE)
-    return ROOF_TOP0 if x <= hip_x else ROOF_TOP0 - slope * (x - hip_x)
+    """Front-face silhouette (z = 0)."""
+    return wing_surface(x, 0.0)
 
 
 def wing_outline(x, y):
@@ -214,8 +222,22 @@ def wing_outline(x, y):
     return WXO < x <= WXO + WING_EAVE and wing_top(x) - WING_ROOF_T <= y <= wing_top(x)
 
 
-def wing_inner(x, y):
-    return WX0 < x < WX1 and -CLEAR < y < wing_top(x) - WING_ROOF_T
+def wing_roof(x, y, z):
+    if not (WX0 - WALL <= x <= WXO + WING_EAVE):
+        return False
+    s = wing_surface(x, z)
+    return s - WING_ROOF_T <= y <= s
+
+
+def wing_inner(x, y, z=0.0):
+    return WX0 < x < WX1 and -CLEAR < y < wing_surface(x, z) - WING_ROOF_T
+
+
+def wing_body(x, y, z):
+    """Wing walls + roof behind the front skin."""
+    if WX0 <= x <= WXO and -OUT <= y <= wing_surface(x, z):
+        return not wing_inner(x, y, z)
+    return wing_roof(x, y, z)
 
 
 def roof_band(x, y):
@@ -338,20 +360,6 @@ def front_engrave(x, y):
         if (nx < 0) == (x <= WB / 2) and abs(nx * x + ny * y - off - OUT) <= 0.3 and y < HB + OUT \
                 and x <= WB + OUT:
             return True
-    if WX0 <= x and wing_outline(x, y):              # wing roof (per sketch): eave line + gable-end lines
-        if abs(y - WING_EAVE_Y) <= 0.3 and y <= wing_top(x):
-            return True
-        if WING_EAVE_Y - 2.2 <= y < WING_EAVE_Y and x <= WXO:          # scalloped trim under the eave
-            k = (x - WX0) % 4.0
-            if abs(math.hypot(k - 2.0, y - WING_EAVE_Y) - 1.8) <= 0.25:
-                return True
-        nx, ny, off = ROOF_R                                          # main roof's eave lies over the wing roof
-        d = nx * x + ny * y - off
-        if x <= WB + OUT + EAVE_X and y > WING_EAVE_Y:
-            if abs(d - (OUT + EAVE_T)) <= 0.3 or (abs(d - CLEAR) <= 0.3 and x >= WX0):
-                return True
-            if abs(x - (WB + OUT + EAVE_X)) <= 0.3 and CLEAR <= d <= OUT + EAVE_T:
-                return True
     for x0, x1 in WING_WINDOWS:                      # sills under the wing windows
         if x0 - 1.5 <= x <= x1 + 1.5 and abs(y - (WING_WIN_Y[0] - 1.0)) <= 0.3:
             return True
@@ -416,9 +424,8 @@ def wall(x, y, z):
         return False
     if side_window(x, y, z) or vent(x, y, z):
         return False
-    main = main_outline(x, y) and not inside(x, y, CLEAR)
-    wing = wing_outline(x, y) and not wing_inner(x, y) and x >= WX0
-    return (main or wing) and not wing_inner(x, y)
+    main = main_outline(x, y) and not inside(x, y, CLEAR) and not wing_inner(x, y, z)
+    return main or wing_body(x, y, z)
 
 
 # ---- bosses with hex nut pockets for the back-wall screws (45 deg chamfer, no supports) ----
@@ -454,11 +461,11 @@ def screw_cut(x, y, z):
 
 def shell_mask(x, y, z):
     if z < ENGRAVE:
-        return (front(x, y) or corbel(x, y)) and not front_engrave(x, y)
+        return ((front(x, y) or corbel(x, y)) and not front_engrave(x, y)) or wing_roof(x, y, z)
     if z < SKIN_THIN:
-        return front(x, y) or corbel(x, y)
+        return front(x, y) or corbel(x, y) or wing_roof(x, y, z)
     if z < SKIN:
-        return (front(x, y) and not led_pocket(x, y)) or corbel(x, y)
+        return (front(x, y) and not led_pocket(x, y)) or corbel(x, y) or wing_roof(x, y, z)
     solid = wall(x, y, z) or (z < CORBEL_Z and corbel(x, y)) or boss(x, y, z)
     return solid and not screw_cut(x, y, z)
 
@@ -468,6 +475,7 @@ SY0, SY1 = -OUT - 0.5, HB + OUT + EAVE_T + 4.0
 zs = {0.0, ENGRAVE, SKIN_THIN, SKIN, CORBEL_Z, PORT_W, USB_Z, 11.0, VENT_Z[0], VENT_Z[1],
       SHELL_H - NUT_D, SHELL_H}
 zs |= {BOSS_Z + 0.5 * i for i in range(int(BOSS * 2) + 1)}
+zs |= {0.4 * i for i in range(int(SHELL_H / 0.4) + 1)}        # smooth 45 deg wing roof slopes
 for z0, z1 in WIN_ZS:
     m = (z0 + z1) / 2
     zs |= {z0, z1, m - MULL / 2, m + MULL / 2}
@@ -498,7 +506,7 @@ BACK_COLS = [2.6, WB / 2, WB - 2.6, PMSA_HOLES[0][0], PMSA_HOLES[3][0], PMSA_HOL
 
 
 def back_outline(x, y):
-    return inside(x, y, OUT) or (WX0 - WALL <= x <= WXO and -OUT <= y <= wing_top(x))
+    return inside(x, y, OUT) or (WX0 - WALL <= x <= WXO and -OUT <= y <= wing_surface(x, SHELL_H))
 
 
 def back(x, y):
@@ -512,7 +520,7 @@ def back(x, y):
     cx, cy, w, h = SCD_MOD
     if abs(x - cx) <= w / 2 and abs(y - cy) <= h / 2:
         return False
-    border = not (inside(x, y, -0.4) or (WX0 + 0.4 < x < WX1 - 0.4 and 0.4 < y < wing_top(x) - 3.4))
+    border = not (inside(x, y, -0.4) or (WX0 + 0.4 < x < WX1 - 0.4 and 0.4 < y < wing_surface(x, SHELL_H) - WING_ROOF_T - 1.0))
     if border:
         return True
     return any(abs(y - r) <= 1.5 for r in BACK_ROWS) or any(abs(x - c) <= 1.5 for c in BACK_COLS)
