@@ -36,7 +36,9 @@ def parts():
     # base: its Y is depth, its Z is height; slot floor is 3 mm up and holds the frame
     bz = SHELL_H - LIP - 0.3
     base = [tuple((p[0] - 5.0, p[2] - 3.0, p[1] + bz) for p in t) for t in load("funhouse-base.stl")]
-    return [(shell, (176, 96, 235)), (frame, (225, 225, 230)), (base, (120, 120, 130))]
+    shutters = [tuple((-p[0] + FX, p[1] + FY, p[2]) for p in t) for t in load("preview-shutters-placed.stl")]
+    return [(shell, (240, 240, 234)), (shutters, (85, 120, 155)),
+            (frame, (200, 200, 206)), (base, (120, 120, 130))]
 
 
 def render(name, yaw, pitch, size=800):
@@ -61,7 +63,7 @@ def render(name, yaw, pitch, size=800):
     scale = 0.9 * size / max(max(xs) - min(xs), max(ys) - min(ys))
     ox, oy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
     zbuf = [[1e9] * size for _ in range(size)]
-    img = Image.new("RGB", (size, size), (250, 250, 250))
+    img = Image.new("RGB", (size, size), (214, 232, 246))
     px = img.load()
     for t, color in tris:
         a, b, c = t

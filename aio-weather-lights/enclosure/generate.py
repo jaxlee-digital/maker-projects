@@ -7,7 +7,10 @@ Parts (all print without supports on a Bambu A1 mini, 180 mm bed):
                       open windows for the display, 3 buttons, light sensor/buzzer,
                       USB-C "garage", notch for the JST/STEMMA ports, and two
                       solar panels engraved on the roof (no chimney: Florida),
-                      and windows with cross mullions in the side walls.
+                      Florida-coastal trim: thick roof fascia with overhang, eave
+                      brackets, entry pillars + louvered transom, side windows.
+  funhouse-shutters.stl  4 Bahama shutters, print in a second color, glue above
+                      the side windows (glue tab goes against the wall).
   funhouse-frame.stl  flat back frame: FunHouse mounts at the top, open sensor
                       "yard" below for the PMSA003I + SCD-30. Kit standoffs bolt
                       through it with nuts on the back. Print flat.
@@ -162,10 +165,56 @@ def save(name, mirror_x=False):
 # =====================================================================
 CLEAR, WALL = 0.6, 2.0
 OUT = CLEAR + WALL            # outer outline offset from the board edge
-SKIN_THIN, SKIN = 0.6, 1.6    # 0.6 mm over the LEDs, 1.6 mm elsewhere
+SKIN_THIN, SKIN = 0.8, 1.6    # 0.8 mm (4 layers) over the LEDs, 1.6 mm elsewhere
 SHELL_H = 16.6                # front face to the frame plate (board on 10 mm standoffs)
 PORT_W = 5.0                  # left port notch opens from here to the back edge
 POST_W = 5.0                  # posts reach the board's front surface
+ENGRAVE = 0.4                 # depth of front-face line details (solar cells, trim, louvers)
+
+# ---- Florida coastal styling ----
+EAVE_T, EAVE_X = 1.4, 3.0     # roof fascia thickness past the wall, overhang past the side walls
+CORBEL_Z = 2.4                # eave brackets at the front corners, printed from the bed up
+SHUTTER_ANGLE, SHUTTER_L = 35.0, 6.5   # Bahama shutters: tilt from the wall (deg), length (mm)
+
+
+def roof_band(x, y):
+    """Thick fascia along both roof slopes, overhanging past the side walls."""
+    if x < -OUT - EAVE_X or x > WB + OUT + EAVE_X:
+        return False
+    nx, ny, off = ROOF_L if x <= WB / 2 else ROOF_R
+    d = nx * x + ny * y - off
+    return CLEAR < d <= OUT + EAVE_T
+
+
+def corbel(x, y):
+    """Eave bracket under each overhang: triangle against the wall, tapering downward."""
+    for wall_x, s in ((-OUT, -1), (WB + OUT, 1)):
+        out = (x - wall_x) * s                       # distance out from the wall face
+        if 0 <= out <= EAVE_X - 0.4:
+            nx, ny, off = ROOF_L if s < 0 else ROOF_R
+            top = (off + CLEAR - nx * x) / ny        # eave underside at this x
+            if top - 6.0 + 1.6 * out <= y <= top + 0.2:
+                return True
+    return False
+
+
+def outline(x, y):
+    return inside(x, y, OUT) or roof_band(x, y)
+
+
+def front_engrave(x, y):
+    """Line details cut 0.4 mm into the front face (prints fine face down)."""
+    if solar_cell(x, y):
+        return True
+    for nx, ny, off in (ROOF_L, ROOF_R):             # fascia trim line along the roof
+        if (nx < 0) == (x <= WB / 2) and abs(nx * x + ny * y - off - OUT) <= 0.3 and y < HB + OUT:
+            return True
+    if 26.4 <= x <= 45.0 and 0.0 <= y <= 25.9:      # entry: two pillars and a louvered transom
+        if abs(x - 27.0) <= 0.3 or abs(x - 44.4) <= 0.3 or abs(y - 25.6) <= 0.3:
+            return True
+        if 29.0 <= x <= 42.25 and 22.9 <= y <= 25.0 and (y - 22.9) % 0.75 < 0.35:
+            return True
+    return False
 
 
 def window(x, y):
@@ -186,13 +235,13 @@ def led_pocket(x, y):
 
 
 def front(x, y):
-    return inside(x, y, OUT) and not window(x, y)
+    return outline(x, y) and not window(x, y)
 
 
 def wall(x, y):
     if x >= 45.0 and 7.0 <= y <= 17.0:                     # USB-C opening, full depth
         return False
-    return inside(x, y, OUT) and not inside(x, y, CLEAR)
+    return outline(x, y) and not inside(x, y, CLEAR)
 
 
 def wall_back(x, y):
@@ -201,11 +250,6 @@ def wall_back(x, y):
     return wall(x, y)
 
 
-SX0, SX1, SY0, SY1 = -OUT - 0.5, WB + OUT + 0.5, -OUT - 0.5, HB + OUT + 0.5
-slab(0.0, PANEL_DEPTH, lambda x, y: front(x, y) and not solar_cell(x, y), SX0, SX1, SY0, SY1)
-slab(PANEL_DEPTH, SKIN_THIN, front, SX0, SX1, SY0, SY1)
-slab(SKIN_THIN, SKIN, lambda x, y: front(x, y) and not led_pocket(x, y), SX0, SX1, SY0, SY1)
-slab(SKIN, PORT_W, wall, SX0, SX1, SY0, SY1)
 # Side windows: cut through the left/right walls between depth WIN_Z, with a cross mullion.
 # Left wall only has room above the JST/STEMMA notch; the right wall gets three.
 WIN_Z = (6.5, 12.5)
@@ -213,27 +257,74 @@ WIN_MULL = 0.8
 SIDE_WINDOWS = {"left": [(51.5, 59.5)], "right": [(24.0, 32.0), (37.0, 45.0), (51.5, 59.5)]}
 
 
-def side_window(x, y, mullion_band):
+def side_window(x, y):
     side = "left" if x < 0 else "right" if x > WB else None
     if side is None:
         return False
     for y0, y1 in SIDE_WINDOWS[side]:
         if y0 <= y <= y1:
-            if mullion_band or abs(y - (y0 + y1) / 2) <= WIN_MULL / 2:
-                return False     # mullions stay solid
-            return True
+            return abs(y - (y0 + y1) / 2) > WIN_MULL / 2   # vertical mullion stays solid
     return False
 
 
+SX0, SX1 = -OUT - EAVE_X - 0.5, WB + OUT + EAVE_X + 0.5
+SY0, SY1 = -OUT - 0.5, HB + OUT + EAVE_T + 4.0
+slab(0.0, ENGRAVE, lambda x, y: (front(x, y) or corbel(x, y)) and not front_engrave(x, y), SX0, SX1, SY0, SY1)
+slab(ENGRAVE, SKIN_THIN, lambda x, y: front(x, y) or corbel(x, y), SX0, SX1, SY0, SY1)
+slab(SKIN_THIN, SKIN, lambda x, y: (front(x, y) and not led_pocket(x, y)) or corbel(x, y), SX0, SX1, SY0, SY1)
+slab(SKIN, CORBEL_Z, lambda x, y: wall(x, y) or corbel(x, y), SX0, SX1, SY0, SY1)
+slab(CORBEL_Z, PORT_W, wall, SX0, SX1, SY0, SY1)
 wz_mid = (WIN_Z[0] + WIN_Z[1]) / 2
 slab(PORT_W, WIN_Z[0], wall_back, SX0, SX1, SY0, SY1)
-slab(WIN_Z[0], wz_mid - WIN_MULL / 2, lambda x, y: wall_back(x, y) and not side_window(x, y, False), SX0, SX1, SY0, SY1)
-slab(wz_mid - WIN_MULL / 2, wz_mid + WIN_MULL / 2, wall_back, SX0, SX1, SY0, SY1)
-slab(wz_mid + WIN_MULL / 2, WIN_Z[1], lambda x, y: wall_back(x, y) and not side_window(x, y, False), SX0, SX1, SY0, SY1)
+slab(WIN_Z[0], wz_mid - WIN_MULL / 2, lambda x, y: wall_back(x, y) and not side_window(x, y), SX0, SX1, SY0, SY1)
+slab(wz_mid - WIN_MULL / 2, wz_mid + WIN_MULL / 2, wall_back, SX0, SX1, SY0, SY1)   # horizontal mullion
+slab(wz_mid + WIN_MULL / 2, WIN_Z[1], lambda x, y: wall_back(x, y) and not side_window(x, y), SX0, SX1, SY0, SY1)
 slab(WIN_Z[1], SHELL_H, wall_back, SX0, SX1, SY0, SY1)
 for hx, hy in HOLES:
     tube(hx, hy, SKIN, POST_W, 2.8, 1.45)
 save("funhouse-shell.stl", mirror_x=True)   # mirrored: you see the bed side from the front
+
+
+# =====================================================================
+# Bahama shutters: separate parts (print in a second color, glue above each side window).
+# Profile is louvered and tilted out from the wall; each one is extruded across the window.
+# =====================================================================
+def shutter_profile(hx, hy, s):
+    """Mask for one shutter hinged at (hx, hy) on a wall whose outward direction is s (-1 or +1)."""
+    a = math.radians(SHUTTER_ANGLE)
+    dx, dy = s * math.sin(a), -math.cos(a)          # down the shutter, away from the wall
+    px, py = s * math.cos(a), math.sin(a)           # out of the shutter's top face
+
+    def mask(x, y):
+        rx, ry = x - hx, y - hy
+        along, across = rx * dx + ry * dy, rx * px + ry * py
+        if 0.0 <= along <= SHUTTER_L:
+            thick = 0.9 + 0.45 * ((along % 1.3) / 1.3)   # louver slats (sawtooth)
+            if 0.0 <= across <= thick:
+                return True
+        out = (x - hx) * s                               # glue tab flat against the wall
+        return -0.0 <= out <= 1.0 and -0.5 <= y - hy <= 2.5
+    return mask
+
+
+SHUTTERS = []      # (mask, bounds) in shell coordinates
+for side, s, wx in (("left", -1, -OUT), ("right", 1, WB + OUT)):
+    for y0, y1 in SIDE_WINDOWS[side]:
+        hy = y1 + 1.0
+        SHUTTERS.append((shutter_profile(wx, hy, s), (wx - 6.0, wx + 6.0, hy - 7.0, hy + 3.0)))
+
+# placed version (render / reference only), mirrored like the shell
+SH_Z = (WIN_Z[0] - 0.6, WIN_Z[1] + 0.6)
+for m, (a, b, c, d) in SHUTTERS:
+    slab(SH_Z[0], SH_Z[1], m, a, b, c, d)
+save("preview-shutters-placed.stl", mirror_x=True)
+
+# print layout: each profile flat on the bed, extruded up to the window width
+for i, (m, (a, b, c, d)) in enumerate(SHUTTERS):
+    ox, oy = i * 14.0 - a, -c
+    slab(0.0, SH_Z[1] - SH_Z[0], (lambda mm, ox, oy: lambda x, y: mm(x - ox, y - oy))(m, ox, oy),
+         a + ox, b + ox, c + oy, d + oy)
+save("funhouse-shutters.stl")
 
 # =====================================================================
 # Frame: printed flat, posts up. z = height above the print bed.
