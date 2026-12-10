@@ -194,17 +194,18 @@ WX0 = WB + OUT                # wing interior starts at the main house's right w
 WING_IN_W = 53.8              # 50.8 mm sensor board + clearance
 WX1 = WX0 + WING_IN_W         # wing interior right face
 WXO = WX1 + WALL              # wing outer right face
-ROOF_TOP0 = 60.0              # wing ridge height (just under the main house's eave)
-HIP_RUN, HIP_SLOPE = 8.0, 0.45         # right end of the wing roof angles down (hip)
+ROOF_TOP0 = 67.0              # wing ridge: tucks under the main roof's right slope (per sketch)
+HIP_RUN = 6.0                 # right end of the wing roof angles down to the eave tip (hip)
 WING_ROOF_T, WING_EAVE = 2.0, 2.5
 
 
-WING_EAVE_Y = 55.5            # wing roof eave line on the front
+WING_EAVE_Y = 54.0            # wing roof eave line on the front (roof band = eave to ridge)
 
 
 def wing_top(x):
     hip_x = WXO - HIP_RUN
-    return ROOF_TOP0 if x <= hip_x else ROOF_TOP0 - HIP_SLOPE * (x - hip_x)
+    slope = (ROOF_TOP0 - WING_EAVE_Y - 0.5) / (HIP_RUN + WING_EAVE)
+    return ROOF_TOP0 if x <= hip_x else ROOF_TOP0 - slope * (x - hip_x)
 
 
 def wing_outline(x, y):
@@ -246,7 +247,7 @@ def outline(x, y):
 
 # ---- wing front windows (open, cross mullions) + their shutters ----
 WING_WINDOWS = [(WX0 + 8.0, WX0 + 21.0), (WX1 - 21.0, WX1 - 8.0)]   # smaller, set high
-WING_WIN_Y = (42.0, 51.0)
+WING_WIN_Y = (40.0, 49.0)
 MULL = 1.0
 
 
@@ -340,9 +341,16 @@ def front_engrave(x, y):
     if WX0 <= x and wing_outline(x, y):              # wing roof (per sketch): eave line + gable-end lines
         if abs(y - WING_EAVE_Y) <= 0.3 and y <= wing_top(x):
             return True
-        if WING_EAVE_Y <= y <= wing_top(x):
-            t = (y - WING_EAVE_Y) / (ROOF_TOP0 - WING_EAVE_Y)
-            if abs(x - (WX0 + 1.0)) <= 0.3 or abs(x - (WX0 + 1.0 + 8.0 * t)) <= 0.3:
+        if WING_EAVE_Y - 2.2 <= y < WING_EAVE_Y and x <= WXO:          # scalloped trim under the eave
+            k = (x - WX0) % 4.0
+            if abs(math.hypot(k - 2.0, y - WING_EAVE_Y) - 1.8) <= 0.25:
+                return True
+        nx, ny, off = ROOF_R                                          # main roof's eave lies over the wing roof
+        d = nx * x + ny * y - off
+        if x <= WB + OUT + EAVE_X and y > WING_EAVE_Y:
+            if abs(d - (OUT + EAVE_T)) <= 0.3 or (abs(d - CLEAR) <= 0.3 and x >= WX0):
+                return True
+            if abs(x - (WB + OUT + EAVE_X)) <= 0.3 and CLEAR <= d <= OUT + EAVE_T:
                 return True
     for x0, x1 in WING_WINDOWS:                      # sills under the wing windows
         if x0 - 1.5 <= x <= x1 + 1.5 and abs(y - (WING_WIN_Y[0] - 1.0)) <= 0.3:
