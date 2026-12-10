@@ -276,8 +276,10 @@ def draw():
     t_co2_label.color = wc.co2_color(co2)
     aqi = wc.pm25_to_aqi(pm25)
     if pm25 is not None:
-        t_pm.text = "PM2.5 %.1f" % pm25
-        t_pm_label.text = "In AQI %d %s" % (aqi, wc.aqi_label(aqi))
+        summary = "PM " + wc.aqi_label(aqi)          # one-word summary, e.g. "PM Moderate"
+        t_pm.scale = 3 if len(summary) <= 13 else 2
+        t_pm.text = summary
+        t_pm_label.text = "In AQI %d PM2.5 %d" % (aqi, round(pm25))
     t_pm.color = wc.aqi_color(aqi)
     t_pm_label.color = wc.aqi_color(aqi)
     rh = state["humidity"]

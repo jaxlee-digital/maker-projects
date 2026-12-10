@@ -370,8 +370,8 @@ def update_indoor():
 
     aqi = wc.pm25_to_aqi(pm25)
     if pm25 is not None:
-        i_pm.text = "PM2.5 %.1f" % pm25
-        i_pm_label.text = "In AQI %d %s" % (aqi, wc.aqi_label(aqi))
+        i_pm.text = "PM " + wc.aqi_label(aqi)        # one-word summary, e.g. "PM Moderate"
+        i_pm_label.text = "In AQI %d, PM2.5 %.1f" % (aqi, pm25)
     i_pm.color = wc.aqi_color(aqi)
     i_pm_label.color = wc.aqi_color(aqi)
 
