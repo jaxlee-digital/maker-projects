@@ -73,12 +73,12 @@ minutes), plus `light-mode` (toggle) and `light-brightness` (slider) for the das
 
 A Florida-coastal house. The FunHouse is the main house with its screen flush to the
 front, set into the wall like a recessed front door. The 5 roof LEDs show through open
-round "attic window" cutouts. A one-story wing on the right with a 45 degree hip roof holds
+round "attic window" cutouts. A one-story wing on the left with a 45 degree hip roof holds
 the PMSA003I behind two shuttered windows; the SCD-30 sits behind the FunHouse with its
-sensor facing out the back. About 123 x 94 x 23 mm, stands on its own. The front yard is
+sensor facing out the back. About 126 x 94 x 23 mm, stands on its own. The front yard is
 engraved: ground line, a paver sidewalk whose open paver is the reset button, a mailbox
 (USB-C sits behind it), grass and shrubs. The USB-C cable enters through a long two-pane
-window on the wing's right side.
+window on the main house's right side.
 
 - [funhouse-shell.stl](enclosure/funhouse-shell.stl): front, walls and roofs. Print face down,
   as exported.
@@ -94,12 +94,15 @@ Hardware (M2.5 nylon standoff kit):
 - FunHouse: 4x M2.5 x 8 screws from the front through the shell posts and board, 4 nuts.
 - SCD-30: 4x M2.5 6+6 male-female standoffs (x6 screws on the sensor side, nuts outside the back wall).
 - PMSA003I: 4x M2.5 x 12 screws through the board, back-wall pads and wall, nuts outside.
-- Back wall: 4x M2.5 x 8 screws into nuts dropped in the hex pockets in the shell.
-- USB-C: a straight cable goes in through the wing's right side window.
+- Back wall: 4x M2.5 x 8 screws into nuts dropped in the hex pockets in the shell: two in the
+  wing's bottom corners, two in buttresses on the main house's right wall. All four sit outside
+  the FunHouse outline so the board drops in from the back (`generate.py` checks this).
+- USB-C: a straight cable goes in through the main house's right side window.
 
 0.2 mm layers, no supports. `generate.py` rebuilds the STLs and `render.py` draws the
-previews, both plain Python (Pillow for the renders). Sensor and screen heights are
-estimates until measured; not test-printed yet.
+previews, both plain Python (Pillow for the renders). PMSA003I height is measured
+(15 mm). First test print (2026-12-12) found the old back-wall screw bosses blocked the
+FunHouse from going in; moved outside the board outline, reprint pending.
 
 ![Front](enclosure/render-front.png)
 

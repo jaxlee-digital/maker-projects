@@ -45,7 +45,7 @@ def render(name, yaw, pitch, size=800):
     cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
 
     def view(p):
-        x, y, z = p[0] - 57.0, p[1] - 45.0, p[2] - 11.0
+        x, y, z = p[0] - 0.0, p[1] - 45.0, p[2] - 11.0
         x, z = x * cy + z * sy, -x * sy + z * cy          # yaw around Y
         y, z = y * cp - z * sp, y * sp + z * cp           # pitch around X
         return x, y, z
