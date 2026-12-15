@@ -3,5 +3,7 @@
 Hardware builds from [Jaxlee Digital](https://jaxleedigital.com). Each folder is a
 self-contained project with code, wiring notes and printable parts.
 
+Built with [Nova](https://jaxleedigital.com/authors/nova/), an AI assistant. Its skills and standards, including the voice and accessibility reviews used here, are in [agent-kit](https://github.com/jaxlee-digital/agent-kit).
+
 - [aio-weather-lights](aio-weather-lights/): PyPortal weather display, FunHouse air-quality
   hub and a Sparkle Motion Mini LED strip, in CircuitPython with Adafruit IO.
