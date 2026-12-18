@@ -9,7 +9,7 @@ lid. Rebuilt larger from the box Sheehan liked (2026-12-18), sized for the A1 mi
 - Knuckle hinge on the back (7 knuckles), pin = 1.75 mm filament (140 mm piece).
 - 2 bow-tie latch clips on the front (catalog #14), sitting in pockets in raised pads.
 - Body lip (inner half of the wall) slides inside the lid skirt (outer half) to line up.
-- Logo 82 x 69 mm, debossed 0.6 mm. Optional inlay part for a second color.
+- Logo 82 x 69 mm, flush with the lid top in a second color (first 0.6 mm of the print).
 - All sizes are constants at the top of `generate.py` (W, D, HB, HL, LOGO_W ...).
 
 ## Files
@@ -17,8 +17,8 @@ lid. Rebuilt larger from the box Sheehan liked (2026-12-18), sized for the A1 mi
 | File | Print |
 |---|---|
 | jaxlee-box-body.stl | upright, open side up, no supports |
-| jaxlee-box-lid.stl | top face down (as exported), no supports |
-| jaxlee-box-logo-inlay.stl | optional: load with the lid as one multi-part object, set this part to the logo color |
+| jaxlee-box-lid-2color.3mf | top face down, no supports. Lid + logo as 2 parts of one object: set the logo part to the second color |
+| jaxlee-box-lid.stl | single-color lid, flat top, no logo |
 | jaxlee-box-clips.stl | flat, 4 clips (2 spare) |
 | test-latch.stl | print first: pocket block + 1 clip (~10 min) |
 | test-hinge.stl | print first: 2 hinge pieces, test with a filament pin (~10 min) |
@@ -48,3 +48,5 @@ Tuning after the test prints:
   photos rather than scaled (scaling would thicken the clips and walls too). Raised logo isn't
   printable on a lid that prints face down, so it's debossed; the inlay part gives a 2-color
   version if the AMS is used. Not test-printed.
+- 2026-12-18: Sheehan didn't want the visible cutout. Lid top is now flat: the logo is a second
+  part in the first 0.6 mm, shipped as a pre-aligned 2-part 3MF. Single-color STL has no logo.

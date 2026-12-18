@@ -2,13 +2,14 @@
 """Jaxlee Digital hinged storage box, sized for the Bambu A1 mini (180 x 180 mm bed).
 
 Based on the box Sheehan liked (knuckle hinge on the back, separate bow-tie latch clips on
-the front), scaled up and rebuilt parametric. Jaxlee Digital logo + name debossed in the lid.
+the front), scaled up and rebuilt parametric. Jaxlee Digital logo + name flush in the lid top, two colors.
 
 Parts (no supports needed):
   jaxlee-box-body.stl        print upright (open side up).
-  jaxlee-box-lid.stl         print top face DOWN (as exported). Logo is debossed 0.6 mm.
-  jaxlee-box-logo-inlay.stl  optional 2-color: load together with the lid as ONE object
-                             ("multi-part"), give this part the logo color. Fills the deboss.
+  jaxlee-box-lid-2color.3mf  print top face DOWN. One object, 2 parts (lid + logo), already
+                             aligned: give the logo part the second color. Top is flat; the logo
+                             is the first 0.6 mm (3 layers).
+  jaxlee-box-lid.stl         single color: same lid, flat top, no logo.
   jaxlee-box-clips.stl       4 bow-tie latch clips (2 used + 2 spares). Print flat.
   test-latch.stl             ~10 min: a pocket block + 1 clip. Print FIRST, tune CLIP_BUMP.
   test-hinge.stl             ~10 min: 2 hinge pieces. Pin = a length of 1.75 mm filament.
@@ -132,6 +133,44 @@ def transform(start, fn):
         tris[k] = tuple(fn(p) for p in tris[k])
 
 
+def save_3mf(name, parts):
+    """One object made of several parts (name, triangles), already aligned. Bambu Studio keeps
+    them as parts of one object, so each part can get its own filament."""
+    import zipfile
+    res, comps, oid = [], [], 1
+    for pname, ptris in parts:
+        idx, verts, faces = {}, [], []
+        for t in ptris:
+            f = []
+            for p in t:
+                k = (round(p[0], 4), round(p[1], 4), round(p[2], 4))
+                if k not in idx:
+                    idx[k] = len(verts)
+                    verts.append(k)
+                f.append(idx[k])
+            if len(set(f)) == 3:
+                faces.append(f)
+        v = "".join('<vertex x="%g" y="%g" z="%g"/>' % k for k in verts)
+        tr = "".join('<triangle v1="%d" v2="%d" v3="%d"/>' % tuple(f) for f in faces)
+        res.append('<object id="%d" type="model" name="%s"><mesh><vertices>%s</vertices><triangles>%s</triangles></mesh></object>' % (oid, pname, v, tr))
+        comps.append('<component objectid="%d"/>' % oid)
+        oid += 1
+    res.append('<object id="%d" type="model" name="%s"><components>%s</components></object>' % (oid, name.rsplit(".", 1)[0], "".join(comps)))
+    model = ('<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" '
+             'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>%s</resources>'
+             '<build><item objectid="%d"/></build></model>' % ("".join(res), oid))
+    types = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+             '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
+    rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+    with zipfile.ZipFile(os.path.join(HERE, name), "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", types)
+        z.writestr("_rels/.rels", rels)
+        z.writestr("3D/3dmodel.model", model)
+    print("%-28s %d parts" % (name, len(parts)))
+
+
 def save(name):
     path = os.path.join(HERE, name)
     with open(path, "wb") as f:
@@ -236,12 +275,12 @@ LOGO, LOGO_SW, LOGO_SH = logo_mask()
 LZ = HB + HL                                  # lid top
 
 
-def lid_shell(x, y, z):
+def lid_shell(x, y, z, pocket=False):
     if z < HB + LIP_H:
         return rrect(x, y) and not rrect(x, y, SKIRT)
     if z < LZ - TOP:
         return rrect(x, y) and not rrect(x, y, WALL)
-    if z < LZ - LOGO_D:
+    if z < LZ - LOGO_D or not pocket:
         return rrect(x, y)
     return rrect(x, y) and not LOGO(x, y)
 
@@ -265,7 +304,7 @@ def build_body():
             extrude_x(a, b, lambda yy, zz: knuckle(yy, zz, -1), D / 2, YC + KR + 0.5, ZC - 12.0, ZC + KR + 0.5)
 
 
-def build_lid(with_body=True, inlay=False):
+def build_lid(with_body=True, inlay=False, pocket=False):
     start = len(tris)
     if inlay:
         slab(LZ - LOGO_D, LZ, lambda x, y: rrect(x, y, 1.0) and LOGO(x, y), X0, X1, Y0, Y1)
@@ -273,7 +312,7 @@ def build_lid(with_body=True, inlay=False):
         slab(HB, HB + LIP_H, lambda x, y: lid_shell(x, y, HB + 0.1), X0, X1, Y0, Y1)
         slab(HB + LIP_H, LZ - TOP, lambda x, y: lid_shell(x, y, HB + LIP_H + 0.1), X0, X1, Y0, Y1)
         slab(LZ - TOP, LZ - LOGO_D, lambda x, y: lid_shell(x, y, LZ - TOP + 0.1), X0, X1, Y0, Y1)
-        slab(LZ - LOGO_D, LZ, lambda x, y: lid_shell(x, y, LZ - 0.1), X0, X1, Y0, Y1)
+        slab(LZ - LOGO_D, LZ, lambda x, y: lid_shell(x, y, LZ - 0.1, pocket), X0, X1, Y0, Y1)
         for cx in CLIP_X:
             zsteps(HB, HB + LW + 0.4, lambda x, y, z: pad_mask(x, y, z, False), cx - PAD_W / 2 - 0.5, cx + PAD_W / 2 + 0.5, PY0, -D / 2)
             slab(HB + LW + 0.4, LZ, lambda x, y: pad_mask(x, y, LZ - 1, False), cx - PAD_W / 2 - 0.5, cx + PAD_W / 2 + 0.5, PY0, -D / 2)
@@ -311,10 +350,15 @@ def place_clips():
 if __name__ == "__main__":
     build_body()
     body = save("jaxlee-box-body.stl")
-    build_lid(with_body=False)
+    build_lid(with_body=False)                       # single color: flat top, no logo
     lid = save("jaxlee-box-lid.stl")
+    build_lid(with_body=False, pocket=True)          # two color: lid + logo as 2 parts of 1 object,
+    lid_part = list(tris)                            # flush top, logo in the first 3 layers
+    tris.clear()
     build_lid(with_body=False, inlay=True)
-    save("jaxlee-box-logo-inlay.stl")
+    logo_part = list(tris)
+    tris.clear()
+    save_3mf("jaxlee-box-lid-2color.3mf", [("lid", lid_part), ("logo", logo_part)])
     for k in range(4):
         build_clip((k - 1.5) * (WING + 4), 0.0)
     save("jaxlee-box-clips.stl")
