@@ -104,6 +104,26 @@ previews, both plain Python (Pillow for the renders). PMSA003I height is measure
 (15 mm). First test print (2026-12-12) found the old back-wall screw bosses blocked the
 FunHouse from going in; moved outside the board outline, reprint pending.
 
+### Clip version (no screws)
+
+`python3 generate.py clip` writes the `-clip` files. Not test-printed yet.
+
+- [funhouse-shell-clip.stl](enclosure/funhouse-shell-clip.stl): no front screw holes. The
+  front posts end in pegs that locate the FunHouse.
+- [funhouse-back-clip.stl](enclosure/funhouse-back-clip.stl): the back is a plug that sits
+  inside the walls plus a flange on the rim. Two rigid hooks go into windows in the wing's left
+  wall first, then press the right side: two flex arms cut into the plate click into windows
+  in the right wall. Four tubes on the back clamp the FunHouse at its mounting holes. The
+  sensors press onto pegs. To open, push the two right-side bumps in through their windows.
+- [funhouse-roof-caps-clip.stl](enclosure/funhouse-roof-caps-clip.stl): same caps, 2.4 mm
+  longer to match the deeper shell. Shutters are unchanged.
+- [clip-test.stl](enclosure/clip-test.stl): print first (~15 min). A small rim and back with the
+  same hooks, arm and bumps, plus a peg gauge (2.2 to 2.7 mm, the notch marks the small end).
+  Try the gauge pegs in the sensor boards' holes and set `PEG_PRESS` in `generate.py` to the
+  snug one.
+
+![Clip version from the back](enclosure/render-back-clip.png)
+
 ![Front](enclosure/render-front.png)
 
 ## License

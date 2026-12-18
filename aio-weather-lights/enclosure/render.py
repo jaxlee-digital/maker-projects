@@ -7,11 +7,15 @@ Usage: python3 render.py   -> render-front-left.png, render-front-right.png, ren
 import math
 import os
 import struct
+import sys
 
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+CLIP = "clip" in sys.argv[1:]       # python3 render.py clip -> renders the clip version
+SUF = "-clip" if CLIP else ""
 SHELL_H = 20.0
+ZT = 22.4 + 1.2                      # clip back: assembled z = ZT - printed z
 WB = 55.88
 
 
@@ -31,16 +35,19 @@ def unmirror(name):
     return [tuple((-p[0], p[1], p[2]) for p in t) for t in load(name)]
 
 
-def parts():
-    back = [tuple((p[0], p[1], SHELL_H + p[2]) for p in t) for t in load("funhouse-back.stl")]
-    return [(unmirror("funhouse-shell.stl"), (240, 240, 234)),
-            (load("preview-shutters-placed.stl"), (85, 120, 155)),
-            (load("preview-caps-placed.stl"), (200, 204, 214)),
-            (back, (228, 228, 222)),
-            (load("preview-sensors.stl"), (45, 45, 50))]
+def parts(with_back=True):
+    if CLIP:
+        back = [tuple((p[0], p[1], ZT - p[2]) for p in t) for t in load("funhouse-back-clip.stl")]
+    else:
+        back = [tuple((p[0], p[1], SHELL_H + p[2]) for p in t) for t in load("funhouse-back.stl")]
+    out = [(unmirror("funhouse-shell%s.stl" % SUF), (240, 240, 234)),
+           (load("preview-shutters-placed.stl"), (85, 120, 155)),
+           (load("preview-caps-placed%s.stl" % SUF), (200, 204, 214)),
+           (load("preview-sensors%s.stl" % SUF), (45, 45, 50))]
+    return out + [(back, (150, 190, 150))] if with_back else out
 
 
-def render(name, yaw, pitch, size=800):
+def render(name, yaw, pitch, size=800, parts=parts):
     cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
     cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
 
@@ -100,7 +107,13 @@ def render(name, yaw, pitch, size=800):
     print("saved", name)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and CLIP:
+    render("render-front-clip.png", yaw=12, pitch=-10)
+    render("render-back-clip.png", yaw=180 + 30, pitch=-18)
+    render("render-back-open-clip.png", yaw=180 + 20, pitch=-12, parts=lambda: parts(False))
+    render("render-plate-clip.png", yaw=0, pitch=-89.9, parts=lambda: [(load("funhouse-back-clip.stl"), (150, 190, 150))])
+    render("render-test-clip.png", yaw=0, pitch=-60, parts=lambda: [(load("clip-test.stl"), (150, 190, 150))])
+elif __name__ == "__main__":
     render("render-front.png", yaw=12, pitch=-10)
     render("render-front-right.png", yaw=-35, pitch=-18)
     render("render-back.png", yaw=180 + 30, pitch=-18)

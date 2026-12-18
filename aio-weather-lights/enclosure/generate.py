@@ -45,9 +45,24 @@ outside the board footprint; check_board_path() enforces it. Wing moved to the l
 import math
 import os
 import struct
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RES = 0.25
+
+# 2026-12-18: clip version (python3 generate.py clip -> *-clip.stl). The screw version stays
+# the default until the clip test print passes. Clip version, per skills/3d-print-design:
+#   back wall: hook-and-latch (catalog #2). 2 rigid hooks in the wing's left wall, 2 flex
+#              snaps on the right wall. The back is now a plug (sits inside the walls) + flange
+#              (sits on the rim). Snap arms lie IN the plate, so they bend along the layers.
+#              Release: push each right-side bump in through its little window with a pick.
+#   FunHouse:  front posts become locating pegs; 4 pusher tubes on the back clamp the board
+#              at its mounting holes. No screws, no holes in the front face.
+#   sensors:   press-fit pegs on the posts/pads (tune PEG_PRESS with clip-peg-gauge.stl).
+#              The PMSA003I is also captive: it can't slide far enough to leave its pegs.
+#   Why no flex fingers on the boards: they would print standing up (bending across layers).
+CLIP = "clip" in sys.argv[1:]
+SUF = "-clip" if CLIP else ""
 
 # ---- FunHouse board (board coordinates, mm, front view, origin bottom-left) ----
 WB, HB = 55.88, 85.147
@@ -187,7 +202,9 @@ SKIN_THIN, SKIN = 0.8, 1.6    # 0.8 mm (4 layers) over the LEDs, 1.6 mm elsewher
 DISPLAY_H = 3.87              # display top above the PCB front -> board front sits this deep
 POST_W = DISPLAY_H            # posts reach the board's front surface
 BOARD_BACK = DISPLAY_H + 1.6 + 4.5   # deepest FunHouse part (PCB back + connectors)
-SHELL_H = 20.0                # front face to the back wall
+BACK_FACE = 20.0              # front face to the back wall's inner face
+PLUG_T, FLANGE_T = 2.4, 1.2   # clip version: plug inside the walls + flange on the rim
+SHELL_H = BACK_FACE + (PLUG_T if CLIP else 0.0)   # front face to the rim
 PORT_W = 5.0                  # left "carport" (JST/STEMMA plugs) opens from here back
 USB_Z = 12.0                  # USB-C cable tunnel depth (front part only)
 LONG_WIN_Z = 18.0             # side "long window" around the USB-C opening, mullion at USB_Z
@@ -410,7 +427,7 @@ def window(x, y):
         return True
     if any(math.hypot(x - lx, y - ly) <= LED_HOLE for lx, ly in DOTSTARS):   # round attic windows: LEDs show through
         return True
-    return any(math.hypot(x - hx, y - hy) <= 1.45 for hx, hy in HOLES)   # screw holes
+    return not CLIP and any(math.hypot(x - hx, y - hy) <= 1.45 for hx, hy in HOLES)   # screw holes
 
 
 LED_HOLE = 2.4                # open round cutout over each roof DotStar
@@ -475,13 +492,13 @@ BACK_SCREWS = [(WL0 + 3.2, -CLEAR + 3.2), (WL1 - 3.2, -CLEAR + 3.2),
 
 def buttress(x, y, z=SHELL_H):
     """Right-wall buttress, 45 deg chamfer off the wall so it prints face down unsupported."""
-    if z < BOSS_Z or not any(y0 <= y <= y1 for y0, y1 in BUTT_YS):
+    if CLIP or z < BOSS_Z or not any(y0 <= y <= y1 for y0, y1 in BUTT_YS):
         return False
     return WB + OUT - 0.1 <= x <= WB + OUT + min(z - BOSS_Z, BUTT_OUT)
 
 
 def boss(x, y, z):
-    if z < BOSS_Z:
+    if CLIP or z < BOSS_Z:
         return False
     g = min(z - BOSS_Z, BOSS)
     if y <= -CLEAR + g and (WL0 <= x <= WL0 + g or WL1 - g <= x <= WL1):
@@ -495,7 +512,27 @@ def hexagon(x, y, cx, cy, r):
     return all(abs(dx * math.cos(t) + dy * math.sin(t)) <= a for t in (0, math.pi / 3, 2 * math.pi / 3))
 
 
+# ---- clip version: latch windows through the walls (the plate's bumps click into these) ----
+BUMP, BUMP_ZH = 1.0, 1.2      # bump sticks out 1.0 past the plug edge; catch face 1.2 behind BACK_FACE
+PLUG_CLR, HOOK_RELIEF = 0.25, 1.0   # plug clearance; extra gap on the hook side so it can tilt in
+WIN_Z = (BACK_FACE - 0.4, BACK_FACE + BUMP_ZH + 0.1)
+SNAP_YS = [(10.0, 16.0), (36.0, 42.0)]     # right wall: bump spans at the free ends of the flex arms
+HOOK_YS = [(8.0, 14.0), (47.0, 53.0)]      # wing's left wall: rigid hooks
+
+
+def snap_window(x, y, z):
+    if not CLIP or not WIN_Z[0] <= z <= WIN_Z[1]:
+        return False
+    if WB + CLEAR - 0.05 <= x <= WB + OUT + 0.05:
+        return any(a - 0.5 <= y <= b + 0.5 for a, b in SNAP_YS)
+    if WLO - 0.05 <= x <= WL0 + 0.05:
+        return any(a - 0.5 <= y <= b + 0.5 for a, b in HOOK_YS)
+    return False
+
+
 def screw_cut(x, y, z):
+    if CLIP:
+        return snap_window(x, y, z)
     for sx, sy in BACK_SCREWS:
         if math.hypot(x - sx, y - sy) <= 1.45:
             return True
@@ -535,6 +572,8 @@ zs = {0.0, ENGRAVE, SKIN_THIN, SKIN, CORBEL_Z, PORT_W, USB_Z, 11.0, VENT_Z[0], V
 zs |= {BOSS_Z + 0.5 * i for i in range(int(BOSS * 2) + 1)}
 zs |= {0.4 * i for i in range(int(SHELL_H / 0.4) + 1)}        # smooth 45 deg wing roof slopes
 zs |= {LONG_WIN_Z, USB_Z + MULL}
+if CLIP:
+    zs |= set(WIN_Z)
 for z0, z1 in WIN_ZS:
     m = (z0 + z1) / 2
     zs |= {z0, z1, m - MULL / 2, m + MULL / 2}
@@ -542,9 +581,33 @@ zs = sorted(z for z in zs if z <= SHELL_H)
 for z0, z1 in zip(zs, zs[1:]):
     zm = (z0 + z1) / 2
     slab(z0, z1, lambda x, y, zm=zm: shell_mask(x, y, zm), SX0, SX1, SY0, SY1)
+PEG_LOC = 2.2                 # FunHouse locating pegs (loose; the back's pushers do the clamping)
+PEG_PRESS = 2.5               # sensor press-fit pegs: set from clip-peg-gauge.stl on the real boards
+
+
+def cyl(cx, cy, z0, z1, r, n=40):
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        o0 = (cx + r * math.cos(a0), cy + r * math.sin(a0))
+        o1 = (cx + r * math.cos(a1), cy + r * math.sin(a1))
+        quad((*o0, z0), (*o1, z0), (*o1, z1), (*o0, z1))
+        tris.append(((cx, cy, z1), (*o0, z1), (*o1, z1)))
+        tris.append(((cx, cy, z0), (*o1, z0), (*o0, z0)))
+
+
+def peg(cx, cy, z0, z1, d):
+    """Peg pointing +z with a 0.4 mm chamfered-step tip."""
+    cyl(cx, cy, z0, z1 - 0.4, d / 2)
+    cyl(cx, cy, z1 - 0.4, z1, d / 2 - 0.3)
+
+
 for hx, hy in HOLES:
-    tube(hx, hy, SKIN, POST_W, 2.8, 1.45)
-save("funhouse-shell.stl", mirror_x=True)   # mirrored: you see the bed side from the front
+    if CLIP:
+        cyl(hx, hy, SKIN, POST_W, 2.8)
+        peg(hx, hy, POST_W, POST_W + 1.6 - 0.1, PEG_LOC)
+    else:
+        tube(hx, hy, SKIN, POST_W, 2.8, 1.45)
+save("funhouse-shell%s.stl" % SUF, mirror_x=True)   # mirrored: you see the bed side from the front
 
 
 # =====================================================================
@@ -587,25 +650,181 @@ def back(x, y):
 
 
 BX0, BX1, BY0, BY1 = WLO - 0.5, WB + OUT + BUTT_OUT + 0.5, -OUT - 0.5, HB + OUT + 0.5
-slab(0.0, BACK_T, back, BX0, BX1, BY0, BY1)
-for hx, hy in PMSA_HOLES:
-    tube(hx, hy, BACK_T, BACK_T + PAD_H, 3.2, 1.45)
-save("funhouse-back.stl")
+scd_pcb = BACK_FACE - STANDOFF_L - PCB
+pmsa_pcb = BACK_FACE - PAD_H - PCB
+
+
+# ---- clip version: plug + flange back with hook-and-latch ----
+ARM_T, SLOT_W = 1.6, 1.0      # flex arm width (in the plate) and the slot that frees it
+ARM_L = 20.0                  # arm length: strain ~ 3 * 2.4 * 0.75 / 20^2 = 1.4 % (PLA limit ~2 %)
+PUSH_RO, PUSH_RI = 2.5, 1.3   # pusher tubes onto the FunHouse mounting holes
+ZT = SHELL_H + FLANGE_T       # plate print frame: z_print = ZT - z (flange on the bed, pegs up)
+
+
+def latch_fns(xr, xl, arms, snap_ys, hook_ys):
+    """Bump + slot shapes for a plug whose right edge is xr (flex arms) and left edge xl (hooks)."""
+    def bumps(x, y, prot):
+        if any(a <= y <= b for a, b in snap_ys) and xr - ARM_T <= x <= xr + prot:
+            return True
+        return any(a <= y <= b for a, b in hook_ys) and xl - prot <= x <= xl + HOOK_RELIEF + 1.0
+
+    def slot(x, y):
+        for y0, y1 in arms:                       # arm hangs from y1, free end (with bump) at y0
+            if xr - ARM_T - SLOT_W <= x <= xr - ARM_T and y0 - SLOT_W <= y <= y1:
+                return True
+            if y0 - SLOT_W <= y <= y0 and x >= xr - ARM_T - SLOT_W:
+                return True
+        return False
+    return bumps, slot
+
+
+def build_plate(flange, plug, bumps, slot, x0, x1, y0, y1):
+    """Flange (z_print 0..FLANGE_T) + plug with 45 deg lead-in chamfer and latch bumps."""
+    slab(0.0, FLANGE_T, lambda x, y: flange(x, y) and not slot(x, y), x0, x1, y0, y1)
+    bands = [(BUMP_ZH, PLUG_T), (0.8, BUMP_ZH), (0.6, 0.8), (0.4, 0.6), (0.2, 0.4), (0.0, 0.2)]
+    for d0, d1 in bands:                          # d = depth from the plug's front face
+        dm = (d0 + d1) / 2
+        prot = 0.0 if d0 >= BUMP_ZH else min(BUMP, dm + 0.2)
+        e = max(0.0, 0.6 - dm)
+        slab(FLANGE_T + PLUG_T - d1, FLANGE_T + PLUG_T - d0,
+             lambda x, y, e=e, p=prot: (plug(x, y, e) or bumps(x, y, p)) and not slot(x, y), x0, x1, y0, y1)
+
+
+def back_lattice(x, y, border):
+    if any(math.hypot(x - hx, y - hy) <= 4.5 for hx, hy in SCD_HOLES + PMSA_HOLES + HOLES):
+        return True
+    cx, cy, w, h = SCD_MOD
+    if abs(x - cx) <= w / 2 and abs(y - cy) <= h / 2:
+        return False
+    if border:
+        return True
+    return any(abs(y - r) <= 1.5 for r in BACK_ROWS) or any(abs(x - c) <= 1.5 for c in BACK_COLS)
+
+
+def clip_back():
+    nx, ny = int(math.ceil((BX1 - BX0) / RES)), int(math.ceil((BY1 - BY0) / RES))
+    INF = 1e9
+    zr = SHELL_H - 0.05
+    dist = [[INF if (back_outline(BX0 + (i + 0.5) * RES, BY0 + (j + 0.5) * RES)
+                     and not shell_mask(BX0 + (i + 0.5) * RES, BY0 + (j + 0.5) * RES, zr)) else 0.0
+             for i in range(nx)] for j in range(ny)]
+    r2 = math.sqrt(2.0)
+    for j in range(ny):                           # chamfer distance transform (cells)
+        for i in range(nx):
+            if dist[j][i]:
+                best = dist[j][i]
+                if i > 0: best = min(best, dist[j][i - 1] + 1)
+                if j > 0:
+                    best = min(best, dist[j - 1][i] + 1)
+                    if i > 0: best = min(best, dist[j - 1][i - 1] + r2)
+                    if i < nx - 1: best = min(best, dist[j - 1][i + 1] + r2)
+                dist[j][i] = best
+    for j in range(ny - 1, -1, -1):
+        for i in range(nx - 1, -1, -1):
+            if dist[j][i]:
+                best = dist[j][i]
+                if i < nx - 1: best = min(best, dist[j][i + 1] + 1)
+                if j < ny - 1:
+                    best = min(best, dist[j + 1][i] + 1)
+                    if i < nx - 1: best = min(best, dist[j + 1][i + 1] + r2)
+                    if i > 0: best = min(best, dist[j + 1][i - 1] + r2)
+                dist[j][i] = best
+
+    def wall_dist(x, y):                          # mm from a cavity point to the nearest wall
+        i, j = int((x - BX0) / RES), int((y - BY0) / RES)
+        return dist[j][i] * RES if 0 <= i < nx and 0 <= j < ny else 0.0
+
+    def plug(x, y, e):
+        d = wall_dist(x, y)
+        if d < PLUG_CLR + e + RES / 2 or x < WL0 + PLUG_CLR + HOOK_RELIEF + e:
+            return False
+        return back_lattice(x, y, d < PLUG_CLR + 2.0 + RES / 2)
+
+    def flange(x, y):
+        if not back_outline(x, y):
+            return False
+        border = not (inside(x, y, -0.4) or (WL0 + 0.4 < x < WL1 - 0.4 and 0.4 < y < wing_surface(x, SHELL_H) - WING_ROOF_T - 1.0))
+        return back_lattice(x, y, border)
+
+    xr, xl = WB + CLEAR - PLUG_CLR, WL0 + PLUG_CLR
+    arms = [(a, a + ARM_L) for a, _ in SNAP_YS]
+    bumps, slot = latch_fns(xr, xl, arms, SNAP_YS, HOOK_YS)
+    for y0, y1 in arms:                           # the arm must be real plug along its length
+        assert all(wall_dist(xr - 0.1, y) >= PLUG_CLR for y in [y0 + 0.5 * k for k in range(int((y1 - y0) * 2))]), "arm off the plug"
+    build_plate(flange, plug, bumps, slot, BX0, BX1, BY0, BY1)
+
+    z0 = FLANGE_T + PLUG_T                        # plug front face in print coordinates
+    for hx, hy in HOLES:                          # pushers clamp the FunHouse onto its front pegs
+        assert not (SCD_O[1] - PUSH_RO < hy < SCD_O[1] + 25.4 + PUSH_RO), "pusher hits the SCD-30"
+        assert not any(slot(hx + PUSH_RO * math.cos(a), hy + PUSH_RO * math.sin(a)) for a in [k * 0.3 for k in range(21)]), "pusher over a slot"
+        tube(hx, hy, z0, ZT - (DISPLAY_H + PCB), PUSH_RO, PUSH_RI)
+    for hx, hy in SCD_HOLES:                      # SCD-30: 6 mm posts + press-fit pegs (sensor faces the plate)
+        cyl(hx, hy, z0, ZT - (scd_pcb + PCB), 2.3)
+        peg(hx, hy, ZT - (scd_pcb + PCB), ZT - scd_pcb + 0.2, PEG_PRESS)
+    for hx, hy in PMSA_HOLES:                     # PMSA003I: pads + press-fit pegs
+        cyl(hx, hy, z0, z0 + PAD_H, 3.2)
+        peg(hx, hy, z0 + PAD_H, z0 + PAD_H + PCB + 0.2, PEG_PRESS)
+    assert (pmsa_pcb - PMSA_H) - SKIN < PCB, "PMSA003I could slide off its pegs"
+
+
+def clip_test():
+    """Coupon: mini rim with both latch windows + mini back + a peg gauge. Same latch numbers."""
+    ix, iy, wt, h = 13.0, 15.0, 2.0, 8.0          # inner half sizes, wall, rim height (rim on top)
+    bf = h - PLUG_T                               # coupon BACK_FACE
+
+    def frame(x, y, z):
+        ax, ay = abs(x), abs(y)
+        if ax > ix + wt or ay > iy + wt:
+            return False
+        if z < 1.2:
+            return True
+        if ax <= ix and ay <= iy:
+            return False
+        if bf - 0.4 <= z <= bf + BUMP_ZH + 0.1:
+            if x >= ix - 0.05 and -12.5 <= y <= -5.5:
+                return False
+            if x <= -ix + 0.05 and -3.5 <= y <= 3.5:
+                return False
+        return True
+    for a, b in ((0.0, 1.2), (1.2, bf - 0.4), (bf - 0.4, bf + BUMP_ZH + 0.1), (bf + BUMP_ZH + 0.1, h)):
+        slab(a, b, lambda x, y, zm=(a + b) / 2: frame(x, y, zm), -ix - wt - 0.5, ix + wt + 0.5, -iy - wt - 0.5, iy + wt + 0.5)
+
+    ox = 2 * (ix + wt) + 8.0                      # plate beside the frame
+    xr, xl = ox + ix - PLUG_CLR, ox - ix + PLUG_CLR
+    bumps, slot = latch_fns(xr, xl, [(-12.0, -12.0 + ARM_L)], [(-12.0, -6.0)], [(-3.0, 3.0)])
+    build_plate(lambda x, y: abs(x - ox) <= ix + wt and abs(y) <= iy + wt,
+                lambda x, y, e: abs(y) <= iy - PLUG_CLR - e and xl + HOOK_RELIEF + e <= x <= xr - e,
+                bumps, slot, ox - ix - wt - 0.5, ox + ix + wt + 0.5, -iy - wt - 0.5, iy + wt + 0.5)
+
+    gy = -iy - wt - 10.0                          # peg gauge: 2.2 ... 2.7 mm, small end has the notch
+    slab(0.0, 1.6, lambda x, y: not (x < -21 and y > gy + 3), -24.0, 24.0, gy - 4.0, gy + 4.0)
+    for k in range(6):
+        peg(-20.0 + 8.0 * k, gy, 1.6, 1.6 + 3.0, 2.2 + 0.1 * k)
+
+
+if not CLIP:
+    slab(0.0, BACK_T, back, BX0, BX1, BY0, BY1)
+    for hx, hy in PMSA_HOLES:
+        tube(hx, hy, BACK_T, BACK_T + PAD_H, 3.2, 1.45)
+    save("funhouse-back.stl")
+else:
+    clip_back()
+    save("funhouse-back-clip.stl")
+    clip_test()
+    save("clip-test.stl")
 
 # ---- internals for the render / fit check (true depth from the front face, not mirrored) ----
 slab(DISPLAY_H, DISPLAY_H + PCB, lambda x, y: inside(x, y), -0.5, WB + 0.5, -0.5, HB + 0.5)   # FunHouse PCB
 box(12.1, 26.25, 0.05, 43.75, 61.6, DISPLAY_H)                                                 # display
-scd_pcb = SHELL_H - STANDOFF_L - PCB
 assert scd_pcb - 1.8 > BOARD_BACK, "SCD-30 screw heads would hit the FunHouse"
 box(SCD_O[0], SCD_O[1], scd_pcb, SCD_O[0] + 50.8, SCD_O[1] + 25.4, scd_pcb + PCB)
 cx, cy, w, h = SCD_MOD
 box(cx - 17.5, cy - 11.5, scd_pcb + PCB, cx + 17.5, cy + 11.5, scd_pcb + PCB + 7.0)       # sensor, facing back
-pmsa_pcb = SHELL_H - PAD_H - PCB
 assert pmsa_pcb - PMSA_H > SKIN + 0.4, "PMSA003I would hit the wing front"
 box(PMSA_O[0], PMSA_O[1], pmsa_pcb, PMSA_O[0] + 50.8, PMSA_O[1] + 35.56, pmsa_pcb + PCB)
 pcx, pcy = PMSA_O[0] + 25.4, PMSA_O[1] + 17.78
 box(pcx - 19.0, pcy - 17.5, pmsa_pcb - PMSA_H, pcx + 19.0, pcy + 17.5, pmsa_pcb)
-save("preview-sensors.stl")
+save("preview-sensors%s.stl" % SUF)
 
 
 # =====================================================================
@@ -694,9 +913,9 @@ for k in range(start, len(tris)):
     a, b, c = (tuple((mx(q[0]), WING_EAVE_Y - CAP_OVER + q[1] / R2 + q[2] / R2,
                       -CAP_OVER + q[1] / R2 - q[2] / R2) for q in tris[k]))
     tris[k] = (a, c, b)                                 # mirrored x: swap winding
-save("preview-caps-placed.stl")
+save("preview-caps-placed%s.stl" % SUF)
 
 # print layout: main cap standing on its V profile, wing cap flat beside it
 slab(0.0, SHELL_H + CAP_OVER, main_cap, -OUT - EAVE_X - 0.5, WB + OUT + EAVE_X + 0.5, 55.0, HB + 12.0)
 slab(0.0, CAP_T, lambda x, y: wing_cap(60.0 - x, y + 30.0), 60.0 - TIP - 2.0, 60.0 - WX0, -30.0, U_MAX - 30.0)
-save("funhouse-roof-caps.stl")
+save("funhouse-roof-caps%s.stl" % SUF)
